@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 1: One hand-built golden task (Phase 0 exit gate met) |
-| Last completed step | S0.5 (baseline image and suite) |
-| Exact next step | **S1.1: Harness** (plan.md §3, Phase 1) |
-| Last green commit | `S0.5: click base image and baseline suite` |
+| Last completed step | S1.1 (harness) |
+| Exact next step | **S1.2: Golden feature by hand** (plan.md §3, Phase 1) |
+| Last green commit | `S1.1: verifier harness and reward script` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -32,7 +32,8 @@
 | S0.3 | done | Entry 4 |
 | S0.4 | done | Entry 7 |
 | S0.5 | done | Entry 8 |
-| S1.1–S1.4 | todo | |
+| S1.1 | done | Entry 9 |
+| S1.2–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
@@ -509,3 +510,67 @@ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
 - apt packages are not version-pinned (Debian archive at build time); the base image digest is pinned. Acceptable for now; revisit in S4.6 if the clean-room run differs.
 - 1 xfailed test in the baseline: compute_reward (S1.1) treats xfail as failure, so it must not enter P2P (P2P = passed outcomes only).
 **Exact next step:** S1.1: Harness. Write `src/specforge/harness/{outcome_plugin.py, compute_reward.py, test.sh.j2, solve.sh.j2}` and `tests/test_compute_reward.py` (≥7 cases per plan), then `make test`.
+
+### Entry 9: S1.1 Harness. 2026-11-30 19:05 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- `outcome_plugin.py` (stdlib): `pytest_runtest_logreport` folds setup/call/teardown into one outcome per node id (`passed failed error skipped xfailed xpassed`; a teardown error overrides the call result), `pytest_collectreport` records `collection_error`, and `pytest_sessionfinish` writes sorted JSON atomically to `$SF_OUTCOMES` (no-op if unset).
+- `compute_reward.py` (stdlib, plan §2.2): only `passed` counts; missing/skipped/xfailed/xpassed/error are failures; any P2P failure → 0.0, else passed_F2P/total_F2P. Writes `reward.txt` and `grading_details.json` (`p2p_failed` is a count; failing ids with their outcome in `f2p_failing`/`p2p_failing`). Missing or invalid outcomes/F2P/P2P, or an empty F2P list → exit 2 and nothing written (null reward).
+- `test.sh.j2`: no `set -e`; `cd` to workdir; `git checkout <base_commit> -- tests` + `git clean -fdxq -- tests` (R9); copies the feature tests; runs `python -m pytest -p no:cacheprovider -p outcome_plugin --continue-on-collection-errors tests/` with `PYTHONPATH=/tests/harness`, log in `/logs/verifier/pytest.log`; then `compute_reward.py`. `solve.sh.j2`: `git apply --verbose /solution/solution.patch`.
+- `specforge.harness.render()` (Jinja, `StrictUndefined`, trim/lstrip blocks) for S1.3/S2.4.
+- Ran the plugin and reward script against the full click suite in the base image (network none) as an extra check.
+**Files changed:**
+- src/specforge/harness/{__init__.py, outcome_plugin.py, compute_reward.py, test.sh.j2, solve.sh.j2} (created)
+- tests/test_compute_reward.py (created): 13 cases
+- tests/test_harness.py (created): plugin outcome mapping in a subprocess with `-W error`; both templates render and pass `bash -n`
+- docs/harbor-notes.md (modified): H4 test.sh exit-code row, "Harness (S1.1)" notes
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ make test        (first run)
+FAILED tests/test_harness.py::test_outcome_plugin_records_every_outcome
+  -> outcomes only had {'test_broken.py': 'collection_error'}: a collection error aborts the session
+  -> added --continue-on-collection-errors to test.sh.j2 and the test
+$ docker run --rm --network none -v $PWD/src/specforge/harness:/tests/harness:ro -v /tmp/sf_s11:/out \
+    specforge/click-base:cf19179e8e2f bash -c 'cd /app && SF_OUTCOMES=/out/outcomes.json PYTHONPATH=/tests/harness \
+    python -m pytest -p no:cacheprovider -p outcome_plugin --continue-on-collection-errors tests/ ...; git status --porcelain; compute_reward.py ...'
+======== 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 9.07s =========
+pytest exit=0
+(git status --porcelain: empty)
+reward=1.0 f2p=1/1 p2p_failed=0/2434      (F2P = test_basic_functionality, P2P = all passed ids)
+2459 {'passed': 2434, 'xfailed': 1, 'skipped': 24}
+```
+**Acceptance check:** `make test` passes and lists the cases. PASSED
+```text
+$ make test
+17 passed in 0.53s
+$ .venv/bin/python -m pytest -v tests/test_compute_reward.py tests/test_harness.py
+test_reward[all_pass] PASSED
+test_reward[one_p2p_fail] PASSED
+test_reward[partial_f2p] PASSED
+test_reward[f2p_missing_collection_error] PASSED
+test_reward[f2p_skipped] PASSED
+test_reward[f2p_setup_error] PASSED
+test_reward[f2p_xpassed] PASSED
+test_reward[p2p_xfailed] PASSED
+test_reward[nop_like_all_f2p_fail] PASSED
+test_no_outcomes_file_writes_no_reward PASSED
+test_empty_f2p_is_an_error PASSED
+test_malformed_outcomes_is_an_error PASSED
+test_never_writes_reward_json PASSED
+test_outcome_plugin_records_every_outcome PASSED
+test_scripts_render_to_valid_bash PASSED
+15 passed in 0.69s
+```
+**Deviations from plan / amendments:**
+- `test.sh` adds `--continue-on-collection-errors` (not in the plan's command). Without it a feature module that fails to import under nop aborts the run, P2P becomes "missing" and the C3 `p2p_failed == 0` check could never pass. No plan text changed.
+- `git clean` uses `-x` too (also removes ignored files an agent might drop into `tests/`).
+- About 330 added lines (above the ~300 guideline) because of the two test files; not split.
+**PDF conflicts or new Harbor facts discovered:**
+- Harbor ignores test.sh's exit code; only the reward file matters (`verifier.py:261-272`, `:298-307`). Recorded in `docs/harbor-notes.md` H4.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- `test.sh` restores only `tests/`. An agent could still add `/app/conftest.py` or change `pyproject.toml` pytest options. Not in plan scope; consider restoring `pyproject.toml` and removing untracked root `conftest.py` in S2.4/S2.5.
+- Non-`.py` harness files are not yet package data (fine for the editable install).
+**Exact next step:** S1.2: Golden feature by hand. Novelty grep for `extensions` in `src/click/types.py` at the base and `origin/main`, then write `fixtures/golden_task/{instruction.md, tests/test_sf_path_extensions.py}` and a patch from a `work/golden` worktree; check all feature tests fail on base and pass with the patch (`docker run --network none`).

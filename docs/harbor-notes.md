@@ -33,6 +33,7 @@ Web docs track newer releases; trust this file over them.
 | H4 | Script cwd | `exec` without cwd uses `[environment] workdir`, else the image `WORKDIR` | `H/environments/docker/docker.py:1355-1366`, `:1415-1416` (`-w` only when cwd is set) |
 | H4 | Reward files | `/logs/verifier/reward.txt` (single float, stored as `{"reward": value}`) or `/logs/verifier/reward.json` (flat key-values). **`reward.json` wins if both exist.** Neither → `RewardFileNotFoundError`. Stale reward files are deleted before `test.sh` runs | `H/models/trial/paths.py:47-48`; `H/verifier/verifier.py:69-89`, `:167-195`, `:299-306` |
 | H4 | Stdout capture | test.sh stdout goes to `/logs/verifier/test-stdout.txt` | `H/models/trial/paths.py:259-264`; `H/verifier/verifier.py` (`build_execution_command(..., stdout_path=...)`) |
+| H4 | test.sh exit code | **ignored**: the result of the `exec` running test.sh is not checked; only the reward file counts. No reward file → `RewardFileNotFoundError` (null reward). test.sh is `chmod +x`'d as root first and runs as the environment default user | `H/verifier/verifier.py:261-272`, `:298-307` |
 | H4 | `.harborignore` | files matching `.harborignore` in `tests/`/`solution/` are not uploaded | `H/models/task/file_filter.py:11-29` |
 | H5 | Job dir | `<-o>/<job_name>/`; default `job_name` = `%Y-%m-%d__%H-%M-%S` timestamp. Job summary at `<job_dir>/result.json` | `H/job.py:721-738`; `H/models/job/config.py:402-403` |
 | H5 | Trial dir | `<job_dir>/<task_name[:32]>__<7-char shortuuid>/` | `H/models/trial/config.py:585-588` |
@@ -108,3 +109,7 @@ Updated 2026-11-30 (S-0.6). Sources are transcribed in `docs/innodata_hackathon_
 | Skips | 24 skipped, all Windows-only (`msvcrt`, Windows editor paths, "Windows-only test") | `pytest -rs` |
 | Baseline (network none, 3 runs) | `2434 passed, 24 skipped, 31000 deselected, 1 xfailed`, about 9 s each | `scripts/baseline.sh` |
 | Image | `specforge/click-base:cf19179e8e2f`, Python 3.12.16, `git status --porcelain` empty, HEAD = base_commit | `docker run ... git -C /app ...` |
+
+### Harness (S1.1)
+- A collection error in one module makes pytest abort the whole session (no tests run). `test.sh` therefore passes `--continue-on-collection-errors`, so under nop a feature module that fails to import still leaves the P2P results intact (C3). Found by `tests/test_harness.py`.
+- The outcome plugin under click's `filterwarnings = error` and pytest 9.0.2 in the base image: `2434 passed, 24 skipped, 31000 deselected, 1 xfailed`, outcomes file has 2459 entries (`passed` 2434, `skipped` 24, `xfailed` 1), `git status --porcelain` stays empty (`-p no:cacheprovider`).

@@ -2,12 +2,12 @@ PYTHON ?= python3.12
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup test lint check-env clean docker-clean
+.PHONY: setup test lint check-env lock clean docker-clean
 
 setup:
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --quiet --upgrade pip
-	$(BIN)/pip install --quiet -e ".[dev]"
+	$(BIN)/pip install --quiet -c requirements.lock -e ".[dev]"
 
 test:
 	$(BIN)/python -m pytest -q
@@ -16,11 +16,15 @@ test:
 lint:
 	$(BIN)/python -m compileall -q src tests
 
-# Stub: S0.2 adds harbor and fails when Docker is not running.
 check-env:
-	@$(BIN)/python --version
+	@$(BIN)/python -c 'import sys; v=sys.version_info; print("python", sys.version.split()[0]); sys.exit(0 if v >= (3, 12) else "python >= 3.12 required")'
 	@git --version
 	@docker --version
+	@docker info --format 'docker server {{.ServerVersion}} ({{.OSType}}/{{.Architecture}})' || { echo "Docker daemon is not running" >&2; exit 1; }
+	@v=$$($(BIN)/harbor --version) && echo "harbor $$v" && case "$$v" in 0.25.*) ;; *) echo "harbor 0.25.x required, got $$v" >&2; exit 1;; esac
+
+lock:
+	$(BIN)/pip freeze --exclude-editable > requirements.lock
 
 clean:
 	rm -rf build dist src/*.egg-info .pytest_cache

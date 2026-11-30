@@ -51,6 +51,8 @@ Build order: environment, then one hand-built golden task through the full matri
 - **C6. Second-repo adapter (P2)** may only target `colinhacks/zod` or `open-source-parsers/jsoncpp`, never an arbitrary repo.
 - **C7. "No network access".** We read this as applying to tests and agent runtime. The PDF itself requires a Dockerfile that "builds the repository starting at the recorded commit", which implies network at build time. "`make demo` runs offline" therefore means offline for LLM calls only. Docker builds still need network unless images are cached.
 - **C8. "solution/: provided as a code patch".** Harbor's oracle runs `solution/solve.sh`. We ship both `solution/solution.patch` (the patch) and `solve.sh` (which applies it).
+- **C9. `harbor lint` vs. shared verifier (found in S0.2).** Harbor 0.25.0's default lint rule `shared-verifier` flags every shared-mode task and asks for `environment_mode = "separate"`. Separate mode starts a fresh container, so the verifier would not see the agent's changes without extra artifact plumbing. We keep A6 (explicit `environment_mode = "shared"`, which is also the 0.25.0 default) and run `harbor lint --ignore shared-verifier`. Not a PDF conflict (the PDF does not mention lint), but recorded for judges in TECHNICAL.md later.
+- **C10. Location of `base_commit` (found in S0.2).** The PDF says the hash is "recorded in `task.toml` under `base_commit`". Harbor 0.25.0 silently drops an unknown top-level `base_commit` and `harbor lint` flags it (`unknown-config-field`), while `[metadata]` is free-form. We keep A7 (`[metadata] base_commit`). If the Google Doc demands a top-level key, change one template and add `--ignore unknown-config-field`.
 
 ### 1.5 Open questions (unresolved; defaults in brackets)
 1. What is the submission deadline? The PDF only gives Dec 20 for finalist presentations. The submission page shows an ending date of `06/12/2026 11:55 PM IST`, read as **Dec 6, 2026** (DD/MM; unconfirmed). [Target: P0 MVP (Phase 4 exit) within about 3.5 working days. Any time left before Dec 6 is slack only, not planned work.]
@@ -63,6 +65,8 @@ Build order: environment, then one hand-built golden task through the full matri
 8. The submission page offers a downloadable template. The user places it in `docs/submission_template/` and notes from the Google Doc in `docs/google_doc_notes.md`. [S0.2 must read both, reconcile A7 (task.toml fields) and A8 (F2P/P2P format) with them, update §1.3 accordingly, and record every conflict with the PDF in §1.4. If either path is missing when S0.2 runs, log it as an open issue in HANDOFF and keep A7/A8 as defaults.]
 
 ### 1.6 Harbor facts that MUST be verified against 0.25.0 (S0.2 records them in `docs/harbor-notes.md`)
+> Verified in S0.2: see `docs/harbor-notes.md`. H7 (`--ae`) exists but its runtime effect on the oracle is not yet tested. H8: `harbor lint` exists and joins the gauntlet (with `--ignore shared-verifier`, C9).
+
 Verify each item by reading `harbor --help` / `harbor run --help` and the installed package source in `site-packages/harbor/**`, not the web docs, which track the latest version:
 - H1. Names of the `nop` and `oracle` agents, and the meaning of `-p`, `-a`, `-k`, `-o`, `--no-delete`, `-y`.
 - H2. task.toml schema (Pydantic model file and line): is it `schema_version` or `version`? Are unknown top-level keys rejected? Is `[metadata]` free-form? Which network field exists (`network_mode`, `allow_internet`)? What are the verifier and agent timeout fields? Do `workdir` and `environment_mode` exist?

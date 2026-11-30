@@ -1,0 +1,79 @@
+# Harbor notes (verified against the installed harbor==0.25.0)
+
+Source root below: `.venv/lib/python3.12/site-packages/harbor/` (abbreviated `H/`).
+Help output was captured with `COLUMNS=200 .venv/bin/harbor <cmd> --help` (S0.2, 2026-11-30).
+Web docs track newer releases; trust this file over them.
+
+## H1–H8
+
+| # | Fact | Verified value (0.25.0) | Evidence |
+|---|---|---|---|
+| H1 | Agent names | `nop` and `oracle` exist | `H/models/agent/name.py:5-6` (`ORACLE = "oracle"`, `NOP = "nop"`); both listed under `--agent` in `harbor run --help` |
+| H1 | `-p` | `--path`: path to a local task or dataset directory | `harbor run --help` (Dataset section) |
+| H1 | `-a` | `--agent`: agent name or `module.path:ClassName` | `harbor run --help` (Agent section) |
+| H1 | `-k` | `--n-attempts`: number of attempts per trial (default 1) | `harbor run --help` (Job Settings) |
+| H1 | `-o` | `--jobs-dir`: directory to store job results (default `jobs`) | `harbor run --help`; `H/job.py:721-722` `job_dir = jobs_dir / job_name` |
+| H1 | `--no-delete` | keep the environment after completion (default `--delete`) | `harbor run --help` (Environment section) |
+| H1 | `-y` | `--yes`: auto-confirm prompts (diff execution, host environment access, org sharing) | `harbor run --help` |
+| H1 | `harbor run` | alias for `harbor job start` | `harbor --help` |
+| H2 | Schema version key | `schema_version` (default `"1.4"`); legacy top-level `version` is renamed to it | `H/models/task/config.py:853-854`, `:896-901` |
+| H2 | Unknown top-level keys | **Ignored by the loader** (no `extra="forbid"` on `TaskConfig`), **flagged by `harbor lint`** (default rule `unknown-config-field`) | grep of `model_config`/`extra=` in config.py is empty; probe below |
+| H2 | `[metadata]` | free-form `dict[str, Any]`, not linted | `H/models/task/config.py:859`; probe below |
+| H2 | `[task]` | optional `PackageInfo`: `name` (required, `org/name`), `version`, `description`, `authors`, `keywords` | `H/models/task/config.py:289-336` (`[solution] env` at `:339-340`) |
+| H2 | Network field | `[environment] network_mode = "no-network" \| "public" \| "allowlist"` (default `public`); `[agent]`/`[verifier]` may override per phase. `allow_internet` is deprecated and mapped to `network_mode` | `H/models/task/config.py:40-45`, `:222-270`, `:484-490`, `:953-966` |
+| H2 | Timeouts | `[verifier] timeout_sec` (default 600.0), `[agent] timeout_sec` (default None), `[environment] build_timeout_sec` (default 600.0) | `H/models/task/config.py:580-581`, `:343-344`, `:436` |
+| H2 | `workdir` | `[environment] workdir` exists; overrides the container WORKDIR for exec | `H/models/task/config.py:479-483`; `H/environments/docker/docker.py:1366` (`cwd=cwd or self.task_env_config.workdir`) |
+| H2 | Other `[environment]` fields | `docker_image`, `os`, `cpus`, `memory_mb`, `storage_mb`, `gpus`, `env`, `healthcheck`, ... | `H/models/task/config.py:435-490` |
+| H2 | Schema dump | `harbor task schema` prints the task config JSON Schema | `harbor task --help` |
+| H3 | Default verifier mode | **shared**, unless `[verifier.environment]` is set (then separate) | `H/models/task/verifier_mode.py:15-31` (`_resolve_mode(...) or SHARED`) |
+| H3 | Forcing shared | `[verifier] environment_mode = "shared"`; it is a validation error together with `[verifier.environment]` | `H/models/task/config.py:587-632` |
+| H3 | Lint vs shared | `harbor lint` default rule `shared-verifier` flags every shared-mode task (see C9 in plan.md §1.4) | `H/lint/models.py:27-43`, `H/lint/task.py:277-281`; probe below |
+| H4 | Tests location | host `tests/` uploaded to `/tests` after the agent runs | `H/models/trial/paths.py:44`; `H/verifier/verifier.py:222` |
+| H4 | Solution location | host `solution/` uploaded to `/solution` by the oracle only | `H/models/trial/paths.py:45`; `H/agents/oracle.py:104` |
+| H4 | Script cwd | `exec` without cwd uses `[environment] workdir`, else the image `WORKDIR` | `H/environments/docker/docker.py:1355-1366`, `:1415-1416` (`-w` only when cwd is set) |
+| H4 | Reward files | `/logs/verifier/reward.txt` (single float, stored as `{"reward": value}`) or `/logs/verifier/reward.json` (flat key-values). **`reward.json` wins if both exist.** Neither → `RewardFileNotFoundError`. Stale reward files are deleted before `test.sh` runs | `H/models/trial/paths.py:47-48`; `H/verifier/verifier.py:69-89`, `:167-195`, `:299-306` |
+| H4 | Stdout capture | test.sh stdout goes to `/logs/verifier/test-stdout.txt` | `H/models/trial/paths.py:259-264`; `H/verifier/verifier.py` (`build_execution_command(..., stdout_path=...)`) |
+| H4 | `.harborignore` | files matching `.harborignore` in `tests/`/`solution/` are not uploaded | `H/models/task/file_filter.py:11-29` |
+| H5 | Job dir | `<-o>/<job_name>/`; default `job_name` = `%Y-%m-%d__%H-%M-%S` timestamp. Job summary at `<job_dir>/result.json` | `H/job.py:721-738`; `H/models/job/config.py:402-403` |
+| H5 | Trial dir | `<job_dir>/<task_name[:32]>__<7-char shortuuid>/` | `H/models/trial/config.py:585-588` |
+| H5 | Trial result | `<trial_dir>/result.json` (`TrialResult`); reward at JSON path `.verifier_result.rewards.reward`; errors at `.exception_info` (also `<trial_dir>/exception.txt`); `verifier_environment_mode` recorded | `H/models/trial/paths.py:289-298`; `H/models/trial/result.py:75-97` |
+| H5 | Null reward | `verifier_result` is null or has no rewards → `reward_valid == False` | `H/models/trial/result.py:123-129` |
+| H5 | Host log copies | `<trial_dir>/verifier/` (mounted from `/logs/verifier`: `reward.txt`, `test-stdout.txt`, our own files), `<trial_dir>/agent/` (oracle writes `oracle.txt`), `<trial_dir>/trial.log` | `H/models/trial/paths.py:12-49`, `:249-264`; `H/agents/oracle.py:21` |
+| H6 | Container naming | Docker Compose project = sanitized `<trial_name>__env` (lowercased; chars outside `[a-z0-9_-]` → `-`); service `main` | `H/trial/trial.py:1468`; `H/environments/docker/docker.py:94-107`, `:718`; `H/environments/docker/docker-compose-build.yaml` |
+| H6 | Labels | standard compose label `com.docker.compose.project=<project>` (Harbor filters on it) | `H/environments/docker/docker_unix.py:209-215` |
+| H6 | Network none | `network_mode: none` compose overlay exists for `no-network` | `H/environments/docker/docker-compose-no-network.yaml` |
+| H7 | `--ae` | **exists**: `--ae, --agent-env KEY=VALUE` (repeatable). Oracle comment says the trial scopes agent `extra_env` around the run, with `[solution] env` taking priority. Not yet verified at runtime | `harbor run --help`; `H/agents/oracle.py:35-42`, `:126-136` |
+| H8 | Task linters | `harbor lint TASK_DIR...` (static; `--json`, `--ignore`, `--select`, `--extend-select`), exit 1 on findings. `harbor check <path>` is an LLM rubric check (default agent `claude-code`, model `claude-sonnet-4-6`), so it costs money and needs keys. No `harbor tasks check` | `harbor lint --help`, `harbor check --help`, `harbor tasks --help` (no subcommands) |
+| H8 | Lint default rules | `invalid-task-config, unknown-config-field, invalid-task-files, shared-verifier, artifact-log-overlap, overlapping-artifacts, compose-*, unpinned-python-dependency, verifier-runtime-install, verifier-network-download, agent-image-test-leak`. Not default: `root-agent`, `unpinned-image` | `H/lint/models.py:27-43` |
+
+### Lint probe (S0.2)
+Two scratch tasks in `work/lintprobe/` (gitignored), both with `[verifier] environment_mode = "shared"`;
+`top` has a top-level `base_commit`, `meta` has `[metadata] base_commit`.
+```text
+$ .venv/bin/harbor lint work/lintprobe/top work/lintprobe/meta --json
+[ {"rule": "shared-verifier", "path": ".../meta/task.toml", ...},
+  {"rule": "shared-verifier", "path": ".../top/task.toml", ...},
+  {"rule": "unknown-config-field", "path": ".../top/task.toml",
+   "message": "Unknown field 'base_commit'; remove or correct it."} ]
+EXIT=1
+$ python -c "TaskConfig.model_validate_toml(<top>)"
+top-level loads OK; dump has base_commit: False
+```
+
+### Consequences for SpecForge
+- Keep A6: always write `[verifier] environment_mode = "shared"` explicitly.
+- Our gauntlet runs `harbor lint --ignore shared-verifier <task>` and must exit 0 (C9).
+- `base_commit` lives under `[metadata]` (A7). A top-level key would be silently dropped by Harbor and flagged by lint (C10).
+- Reward: write only `reward.txt`. Never write `reward.json`; name the details file `grading_details.json`.
+- Read the reward from `<-o>/<job_name>/<trial>/result.json` → `.verifier_result.rewards.reward`. Pass `--job-name` only if verified necessary; otherwise glob the single trial dir.
+
+## Submission template / Google Doc reconciliation (§1.5 Q8)
+
+| Item | Status | Detail |
+|---|---|---|
+| `docs/submission_template/` | **source missing** | not present at 2026-11-30 (S0.2) |
+| `docs/google_doc_notes.md` | **source missing** | not present at 2026-11-30 (S0.2) |
+| A7 (task.toml fields) | **source missing**, default kept | `[metadata] base_commit` etc. Harbor 0.25.0 ignores unknown top-level keys and lints them (C10) |
+| A8 (F2P/P2P format) | **source missing**, default kept | sorted JSON arrays of pytest node IDs |
+
+`docs/innodata_hackathon_reference.md` Part 3 notes the slide-deck template is the "downloadable template"; it has no task.toml or F2P/P2P field details.

@@ -11,11 +11,11 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.1 (project skeleton) |
-| Exact next step | **S0.2: Install and interrogate Harbor 0.25.0** (plan.md §3, Phase 0) |
-| Last green commit | `S0.1: project skeleton` |
+| Last completed step | S0.2 (Harbor 0.25.0 installed and interrogated) |
+| Exact next step | **S0.3: Harbor smoke task** (plan.md §3, Phase 0) |
+| Last green commit | `S0.2: harbor 0.25.0 facts` |
 | Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
-| Harbor version (verified) | not yet installed (target `harbor==0.25.0`) |
+| Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
 | Manual fixes to date | 0 |
 | Open blockers | none. Note: `docs/submission_template/` and `docs/google_doc_notes.md` were not present at 2026-11-30 (needed by S0.2) |
 | Target dates | P0 MVP within about 3.5 working days; submission page ending date `06/12/2026 11:55 PM IST` (read as Dec 6, unconfirmed) is slack only |
@@ -24,7 +24,8 @@
 | Step | Status | Entry |
 |---|---|---|
 | S0.1 | done | Entry 2 |
-| S0.2–S0.5 | todo | |
+| S0.2 | done | Entry 3 |
+| S0.3–S0.5 | todo | |
 | S1.1–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -175,3 +176,73 @@ EXIT=0
 - `docs/` (PDF and `innodata_hackathon_reference.md`) is still untracked; not committed in this step. Decide whether to commit `docs/innodata_hackathon_reference.md` so fresh clones have it.
 - `docs/submission_template/` and `docs/google_doc_notes.md` are still missing (needed by S0.2; otherwise logged as "source missing").
 **Exact next step:** S0.2: Install and interrogate Harbor 0.25.0. Add `harbor==0.25.0` to deps, extend `make check-env`, then read `harbor --help` and `site-packages/harbor/**` for H1–H8 into `docs/harbor-notes.md`.
+
+### Entry 3: S0.2 Install and interrogate Harbor 0.25.0. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- Added `harbor==0.25.0` as a dependency, wrote `requirements.lock` (`pip freeze --exclude-editable`, 95 lines) and made `make setup` install with `-c requirements.lock`.
+- `make check-env` now prints python/git/docker/harbor versions and fails if python < 3.12, the Docker daemon is down (`docker info`), or harbor is not 0.25.x. Added `make lock`.
+- Captured `harbor --help`, `harbor run --help`, `harbor task --help`, `harbor tasks --help`, `harbor lint --help`, `harbor check --help` (raw copies in gitignored `work/harbor-help/`). Read the installed source for H1–H8 and recorded each with file:line evidence in `docs/harbor-notes.md`.
+- Ran a `harbor lint` probe on two scratch tasks (gitignored `work/lintprobe/`) to confirm how `base_commit` placement and shared mode are treated.
+**Files changed:**
+- pyproject.toml (modified): `dependencies = ["harbor==0.25.0"]`
+- Makefile (modified): real `check-env`, new `lock`, setup uses the lock as constraints
+- requirements.lock (created)
+- docs/harbor-notes.md (created): H1–H8 table, lint probe, consequences, reconciliation section
+- plan.md (modified): §1.4 C9 and C10, §1.6 verification pointer
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ make lock && grep -iE "^(harbor|pytest|litellm|pydantic|typer)==" requirements.lock
+harbor==0.25.0
+litellm==1.111.1
+pydantic==2.14.4
+pytest==8.3.4
+typer==0.29.3
+$ grep -ciE "flask|django" requirements.lock
+0
+$ harbor lint work/lintprobe/top work/lintprobe/meta --json   (both: [verifier] environment_mode="shared")
+shared-verifier       .../meta/task.toml
+shared-verifier       .../top/task.toml
+unknown-config-field  .../top/task.toml  "Unknown field 'base_commit'; remove or correct it."
+EXIT=1
+$ python -c "TaskConfig.model_validate_toml(<top>)"
+top-level loads OK; dump has base_commit: False
+$ rm -rf .venv && make setup && make test
+2 passed in 0.01s
+```
+**Acceptance check:** `.venv/bin/harbor --version` = 0.25.0; every H1–H8 has a verified value in `docs/harbor-notes.md`; reconciliation states A7/A8; `make check-env` exits 0. PASSED
+```text
+0.25.0
+H1 rows: 8
+H2 rows: 9
+H3 rows: 3
+H4 rows: 6
+H5 rows: 5
+H6 rows: 3
+H7 rows: 1
+H8 rows: 2
+| A7 (task.toml fields) | **source missing**, default kept | ...
+| A8 (F2P/P2P format) | **source missing**, default kept | ...
+python 3.12.3
+git version 2.43.0
+Docker version 29.9.1, build dfc520d
+docker server 29.9.1 (linux/x86_64)
+harbor 0.25.0
+EXIT=0
+```
+**Deviations from plan / amendments:**
+- Amendment: plan.md §1.4 gains C9 (lint `shared-verifier` vs A6) and C10 (`base_commit` location), and §1.6 gains a pointer to the verified notes. A6 and A7 are unchanged.
+- `make setup` now installs with `-c requirements.lock` (reproducibility; not in the plan text, no behaviour change).
+**PDF conflicts or new Harbor facts discovered:**
+- Default verifier mode in 0.25.0 is **shared** (`verifier_mode.py:29-31`), unlike the `harbor task init` scaffold described in the web docs. We still write it explicitly.
+- `harbor lint` (static, free) exists and flags shared mode by default; `harbor check` is an LLM rubric check (costs money; not used for now).
+- `-o` is `--jobs-dir`; results land in `<-o>/<timestamp job_name>/<task[:32]>__<7 chars>/result.json`, reward at `.verifier_result.rewards.reward`.
+- C10: the PDF's "under `base_commit`" vs Harbor dropping unknown top-level keys. Kept under `[metadata]`.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- `docs/submission_template/` and `docs/google_doc_notes.md` still missing; A7/A8 remain defaults ("source missing").
+- H7 (`--ae` reaching `solve.sh`) is only read from source, not tested at runtime (P2 only).
+- `docs/` reference files (PDF, `innodata_hackathon_reference.md`) remain untracked.
+**Exact next step:** S0.3: Harbor smoke task. Create `fixtures/harbor_smoke/` (python-slim, `[verifier] environment_mode = "shared"`, `solve.sh` writes a file, `test.sh` checks it and writes `/logs/verifier/reward.txt`), then run the PDF nop/oracle commands with `-o runs/smoke/{nop,oracle}` and read `.verifier_result.rewards.reward` from the trial `result.json`.

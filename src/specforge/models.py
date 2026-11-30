@@ -139,6 +139,21 @@ class AttemptRecord(_Model):
     manual_fix: bool = False
 
 
+class ApiSymbol(_Model):
+    name: str  # preferred public path, e.g. "click.Option" or "click.testing.CliRunner"
+    defined_in: str  # e.g. "click.core.Option"
+    kind: Literal["class", "function", "constant"]
+    signature: str  # "(a, b=1) -> int"; classes use the effective __init__ without self
+    params: list[str]  # parameter names, "*"/"**" prefixed for varargs
+    bases: list[str]  # direct base names as written
+    ancestors: list[str]  # transitive in-repo base names, sorted
+    methods: list[str]  # public method names, sorted
+    exported: bool  # re-exported from the top-level package
+    subsystem: str
+    path: str  # repo-relative file
+    line: int
+
+
 # Models exported as JSON Schema by `specforge schema`.
 SCHEMA_MODELS: tuple[type[BaseModel], ...] = (
     CandidateFeature,

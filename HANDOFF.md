@@ -14,7 +14,7 @@
 |---|---|
 | Current phase | Phase 2: Deterministic backbone (Phase 1 exit gate met) |
 | Last completed step | S2.1 (data models, canonical JSON, `specforge schema`) |
-| Exact next step | **S2.2: Adapter and repo analysis** (plan.md §3, Phase 2) |
+| Exact next step | **S2.2a: verify and commit the adapter and API surface code (written, NOT yet run), then S2.2b** (plan.md §3, Phase 2; see Entry 14) |
 | Last green commit | `S2.1: data models and canonical JSON` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
@@ -37,7 +37,9 @@
 | S1.3 | done | Entry 11 |
 | S1.4 | done | Entry 12 |
 | S2.1 | done | Entry 13 |
-| S2.2–S2.8 | todo | |
+| S2.2a | partial (code written, untested, uncommitted) | Entry 14 |
+| S2.2b | todo | |
+| S2.3–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
 | S5.1–S5.4 | todo | |
@@ -844,3 +846,48 @@ $ sha256sum docs/schemas/*.json | sha256sum     (run 1, then again after a secon
 **Open issues:**
 - `ApiSymbol` (used by `RepoAdapter.public_api`) is defined in S2.2 with the analysis code.
 **Exact next step:** S2.2: Adapter and repo analysis. Write `adapters/base.py` (RepoAdapter protocol), `adapters/click/adapter.py`, `analysis/api_surface.py` and `analysis/opportunity_map.py`, `specforge analyze` → `work/analysis/opportunity_map.json`, and `tests/test_analysis.py` (Option, Path, CliRunner present; identical hash over two runs).
+
+### Entry 14: S2.2a Adapter and API surface (partial, session paused on quota). 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** partial (code written; no acceptance check has been run; nothing committed)
+**What was done:**
+- Plan amendment: S2.2 split into S2.2a (adapter, `RepoAdapter` protocol, AST API surface) and S2.2b (opportunity map, `specforge analyze`, tests). Reason: keep each step under ~300 changed lines and verifiable on its own (plan §8.1).
+- `models.py`: added `ApiSymbol` (fields: name, defined_in, kind, signature, params, bases, ancestors, methods, exported, subsystem, path, line). Not in `SCHEMA_MODELS`, so `docs/schemas/` is unchanged. This is a small deviation from the S2.1 entry, which said `ApiSymbol` would come in S2.2.
+- `adapters/base.py`: `RepoAdapter` Protocol per plan §2.3.
+- `adapters/click/adapter.py`: `ClickAdapter` (name, repo_url and license from `LICENSE.txt` with the BSD text check, `base_ref`, `render_dockerfile` (renders `Dockerfile.j2` as `scripts/assemble_golden.py` does), `workdir`, `feature_test_path`, `allowed_patch_paths`, `subsystem_of` (module-to-subsystem map is a first guess, verify against the output), `public_api`, `test_style_examples`). Uses `ast` only.
+- `analysis/api_surface.py`: `collect(repo, subsystem_of)` AST walk of `src/click`. Handles `__all__`-style re-exports from `click/__init__.py` (relative `from .x import y`), effective `__init__` through in-repo base classes, `@overload` stubs, and skips private modules and names. Output sorted by `name`.
+- Empty package markers: `adapters/__init__.py`, `adapters/click/__init__.py`, `analysis/__init__.py`.
+**Files changed (uncommitted):**
+- src/specforge/models.py (modified): `ApiSymbol`
+- src/specforge/adapters/base.py, adapters/__init__.py, adapters/click/__init__.py, adapters/click/adapter.py (created)
+- src/specforge/analysis/__init__.py, analysis/api_surface.py (created)
+- HANDOFF.md, plan.md (modified)
+**Commands run and real results (this session, before the pause):**
+```text
+$ git status -sb ; git log --oneline -5
+## master...origin/master [ahead 8]
+b817bb8 S2.1: data models and canonical JSON
+d82e530 S1.4: harbor learnings and make docker-clean
+c76bc0b S1.3: golden task package, nop/oracle matrix green
+c9e7cb1 S1.2: hand-built golden feature (Path extensions)
+1d33ffa S1.1: verifier harness and reward script
+$ docker info  -> Docker Engine 29.9.1 (ok)
+$ .venv/bin/harbor --version -> 0.25.0
+$ make test -> 28 passed in 0.64s (before S2.2a edits)
+$ docker images -> specforge/click-base:cf19179e8e2f present
+$ git -C work/click rev-parse HEAD -> cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 (matches config/click.toml)
+```
+No command has been run on the new S2.2a code: no `make test`, no import check, no `specforge analyze`.
+**Acceptance check:** not yet run. PENDING
+**Deviations from plan / amendments:**
+- Amendment: plan.md §3 S2.2 split into S2.2a/S2.2b (recorded in plan.md at S2.2).
+- `ApiSymbol` added to models.py earlier than planned (see above).
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues / risks for the next session:**
+- `pyproject.toml` sets `filterwarnings = ["error"]` for click (in `work/click`). Our `ast.parse` of click source could emit `SyntaxWarning` on invalid escape sequences; check the output of `specforge analyze` for warnings.
+- `subsystem_of` mapping is a guess; check the per-subsystem counts in the opportunity map.
+- `ClickAdapter.__init__` reads `config/click.toml` and `work/click/LICENSE.txt` at construction. The analyze command must not construct it if the checkout is missing (fail with a clear message).
+- No `public_api` test yet.
+**Exact next step:** S2.2a: (1) `.venv/bin/python -c "import specforge.adapters.click.adapter, specforge.analysis.api_surface"` and `make test`; fix any errors. (2) Quick check: `ClickAdapter().public_api(Path('work/click'))` contains `click.Option`, `click.Path`, `click.testing.CliRunner`. (3) Commit `S2.2a: adapter and API surface` after the secret check. Then S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py` (the three names present; two runs give identical sha256 of output), run `specforge analyze`, and commit `S2.2b: opportunity map and analyze`.

@@ -93,3 +93,18 @@ Updated 2026-11-30 (S-0.6). Sources are transcribed in `docs/innodata_hackathon_
 | `pip install "harbor==0.25.*"` | **confirmed equal to our pin** | `pip index versions harbor`: 0.25.0 is the only 0.25.x release (also 0.24.0, 0.26.0, 0.27.0) |
 
 `docs/innodata_hackathon_reference.md` Part 3 notes the slide-deck template is the "downloadable template"; it has no task.toml or F2P/P2P field details.
+
+## click notes (S0.5, base 8.5.1 = cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
+
+| Fact | Value | Evidence |
+|---|---|---|
+| pytest config | `[tool.pytest.ini_options]`: `testpaths = ["tests"]`, `filterwarnings = ["error"]`, marker `stress`, `addopts = "-m 'not stress'"` | `work/click/pyproject.toml` |
+| Consequence: warnings | any warning is an error (R7). The outcome plugin and feature tests must emit none. No custom markers (only `stress` is registered) | same |
+| Consequence: stress tests | 31000 parametrized `stress` cases are deselected by `addopts`; P2P is built from the default (non-stress) run | baseline summary below |
+| Changelog file | **`CHANGES.md`** (not `CHANGES.rst` as plan §2.3/§1.5 Q7 assumed) | `ls work/click` |
+| Build backend | `flit_core>=3.11,<4`; image pins `flit_core==3.12.0` and installs with `--no-build-isolation --no-deps -e .` | `work/click/pyproject.toml` `[build-system]` |
+| Test deps | dependency group `tests = ["pytest"]`; `uv.lock` pins `pytest 9.0.2`, `iniconfig 2.3.0`, `packaging 26.0`, `pluggy 1.6.0`, `pygments 2.20.0` (all pinned in `config/click.toml [image]`) | `work/click/uv.lock` |
+| System deps | `less` is required: `tests/test_utils/test_echo_via_pager.py` parametrizes `pager_cmd` over `less`; without it 24 tests fail in `python:3.12-slim` | first baseline run: `24 failed, 2410 passed` |
+| Skips | 24 skipped, all Windows-only (`msvcrt`, Windows editor paths, "Windows-only test") | `pytest -rs` |
+| Baseline (network none, 3 runs) | `2434 passed, 24 skipped, 31000 deselected, 1 xfailed`, about 9 s each | `scripts/baseline.sh` |
+| Image | `specforge/click-base:cf19179e8e2f`, Python 3.12.16, `git status --porcelain` empty, HEAD = base_commit | `docker run ... git -C /app ...` |

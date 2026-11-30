@@ -45,6 +45,9 @@ if [ -f "$CONFIG" ] && [ "$REFRESH" -eq 0 ]; then
 fi
 
 mkdir -p "$(dirname "$CONFIG")"
+# Keep hand-maintained tables (e.g. [image]) that follow the generated top-level keys.
+TABLES=""
+[ -f "$CONFIG" ] && TABLES="$(awk 'f||/^\[/{f=1;print}' "$CONFIG")"
 cat > "$CONFIG" <<EOF
 # Written by scripts/clone_repo.sh --refresh. Do not edit by hand.
 repo = "pallets/click"
@@ -55,4 +58,5 @@ upstream_main_commit = "$UPSTREAM_MAIN"
 upstream_checked_at = "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 license = "$LICENSE"
 EOF
+[ -n "$TABLES" ] && printf '\n%s\n' "$TABLES" >> "$CONFIG"
 echo "wrote $CONFIG: $TAG -> $BASE_COMMIT (main $UPSTREAM_MAIN, $LICENSE)"

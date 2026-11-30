@@ -12,12 +12,12 @@
 
 | Field | Value |
 |---|---|
-| Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.4 (clone click, pin base commit) |
-| Exact next step | **S0.5: Baseline image and suite** (plan.md §3, Phase 0) |
-| Last green commit | `S0.4: clone click and pin base commit` |
+| Current phase | Phase 1: One hand-built golden task (Phase 0 exit gate met) |
+| Last completed step | S0.5 (baseline image and suite) |
+| Exact next step | **S1.1: Harness** (plan.md §3, Phase 1) |
+| Last green commit | `S0.5: click base image and baseline suite` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
-| Base commit | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (pinned in `config/click.toml`, S0.4; not yet verified in Docker) |
+| Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
 | LLM provider (verified) | OpenRouter, `inclusionai/ling-3.0-flash` HTTP 200 using the renamed `.env` vars (S-0.7). `SPECFORGE_LLM_MODE=record` locally |
 | Manual fixes to date | 0 |
@@ -31,7 +31,7 @@
 | S0.2 | done | Entry 3 |
 | S0.3 | done | Entry 4 |
 | S0.4 | done | Entry 7 |
-| S0.5 | todo | |
+| S0.5 | done | Entry 8 |
 | S1.1–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -452,3 +452,60 @@ len=40
 **Open issues:**
 - `upstream_main_commit` 08b803c is a snapshot from 2026-11-30T18:49:06Z; novelty checks (S1.2, S3.3) use this recorded hash.
 **Exact next step:** S0.5: Baseline image and suite. Write `src/specforge/adapters/click/Dockerfile.j2` and `scripts/baseline.sh`, build `specforge/click-base:cf19179e8e2f`, run the suite 3x with `--network none`, record click's pytest config in `docs/harbor-notes.md`.
+
+### Entry 8: S0.5 Baseline image and suite. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- `src/specforge/adapters/click/Dockerfile.j2`: digest-pinned `python:3.12-slim`, apt `git ca-certificates less`, `safe.directory /app`, `git init` + `fetch --depth 1 origin <base_commit>` + checkout + HEAD assertion, then pinned `flit_core`/pytest deps and `pip install --no-build-isolation --no-deps -e .`.
+- `config/click.toml` gains an `[image]` table (`base`, `workdir`, `build_requirements`, `test_requirements` from click's `uv.lock`). `scripts/clone_repo.sh --refresh` now preserves tables after the generated top-level keys.
+- `scripts/baseline.sh` (temporary until S2.3): renders the template with jinja2 into `work/baseline/<sha>/Dockerfile`, builds `specforge/click-base:<sha12>`, checks HEAD and `git status --porcelain`, runs the full suite 3x with `--network none`, logs to `work/baseline/<sha>/run{1,2,3}.log`.
+- Recorded click's pytest config and environment facts in `docs/harbor-notes.md` ("click notes").
+**Files changed:**
+- src/specforge/adapters/click/Dockerfile.j2 (created)
+- scripts/baseline.sh (created)
+- scripts/clone_repo.sh (modified): keep `[tables]` on `--refresh`
+- config/click.toml (modified): `[image]` table
+- docs/harbor-notes.md (modified): click notes
+- plan.md (modified): `CHANGES.rst` → `CHANGES.md` (6 places), A4 note on apt packages
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ bash scripts/baseline.sh          (first attempt, image without `less`)
+run 1: exit=1 | 24 failed, 2410 passed, 24 skipped, 31000 deselected, 1 xfailed in 8.85s
+$ grep -E "^FAILED" .../run1.log    (all 24)
+FAILED tests/test_utils/test_echo_via_pager.py::test_echo_via_pager[test0-less] ... [test9- less ]
+-> added `less` to the apt install
+$ docker run --rm --network none specforge/click-base:cf19179e8e2f sh -c 'python --version; pip list'
+Python 3.12.16 | click 8.5.1 /app | flit_core 3.12.0 | iniconfig 2.3.0 | packaging 26.0 | pluggy 1.6.0 | Pygments 2.20.0 | pytest 9.0.2
+$ pytest -rs   (skip reasons)
+all Windows-only: msvcrt (3), Windows-specific editor paths, Windows-only test
+$ CONFIG=/tmp/cfg.toml bash scripts/clone_repo.sh --refresh && diff (ignoring checked_at)
+refresh preserves [image]: OK
+```
+**Acceptance check:** three `--network none` pytest runs exit 0; `docker run --rm specforge/click-base:<sha12> git -C /app status --porcelain` prints nothing; `git -C /app rev-parse HEAD` = base_commit. PASSED
+```text
+$ bash scripts/baseline.sh
+image specforge/click-base:cf19179e8e2f sha256:de73b9778c65f54735cebd6585afc6bbb9103c2ef742baedbcc9694782620b22
+HEAD cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+git status --porcelain: clean
+run 1: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 8.70s
+run 2: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 8.83s
+run 3: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 8.87s
+EXIT=0
+$ echo "porcelain:[$(docker run --rm specforge/click-base:cf19179e8e2f git -C /app status --porcelain)]"
+porcelain:[]
+$ docker run --rm specforge/click-base:cf19179e8e2f git -C /app rev-parse HEAD
+cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+```
+**Deviations from plan / amendments:**
+- Amendment: plan.md `CHANGES.rst` → `CHANGES.md` in §1.5 Q7, R6, §2.2, §2.3 (`allowed_patch_paths`), S2.2, S3.3. Reason: click 8.5.1 has `CHANGES.md`.
+- Amendment: plan.md A4 notes the apt packages (`less` needed by `test_echo_via_pager`). Installing a system tool the upstream test suite expects, not deselecting tests.
+- The pytest pin comes from click's `uv.lock` (click has no requirements files at 8.5.1).
+**PDF conflicts or new Harbor facts discovered:**
+- none with the PDF. click facts: `filterwarnings = error` (R7 confirmed), `addopts = "-m 'not stress'"` deselects 31000 stress cases, build backend flit_core.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- apt packages are not version-pinned (Debian archive at build time); the base image digest is pinned. Acceptable for now; revisit in S4.6 if the clean-room run differs.
+- 1 xfailed test in the baseline: compute_reward (S1.1) treats xfail as failure, so it must not enter P2P (P2P = passed outcomes only).
+**Exact next step:** S1.1: Harness. Write `src/specforge/harness/{outcome_plugin.py, compute_reward.py, test.sh.j2, solve.sh.j2}` and `tests/test_compute_reward.py` (≥7 cases per plan), then `make test`.

@@ -33,7 +33,7 @@ Build order: environment, then one hand-built golden task through the full matri
 - A2. Pin `harbor==0.25.0` exactly. `pip install "harbor==0.25.*"` should resolve to the same version because pip skips pre-releases.
 - A3. The pipeline is written in Python 3.12 and lives in one venv (`.venv`) that also contains Harbor. Our LLM client reuses `litellm`, which Harbor already pulls in, behind our own interface. We use argparse for our CLI to avoid any confusion with the click version under test.
 - A14. LLM provider = **OpenRouter** (resolved §1.5 Q5). Env vars (names in `.env.example`): `OPENROUTER_API_KEY`, `SPECFORGE_LLM_BASE_URL` (API root `https://openrouter.ai/api/v1`, no `/chat/completions`), `SPECFORGE_LLM_MODEL` (default `inclusionai/ling-3.0-flash`), `SPECFORGE_LLM_MODE`, `SPECFORGE_MAX_USD`. Through litellm the model string is `openrouter/<id>`. Use pinned model ids only; never record with the `openrouter/free` router (R12). `.env.example` defaults to `replay`; developers use `record` during generation (`live` writes no cache and must not be used for task generation).
-- A4. Task image: `python:3.12-slim` pinned by digest. Repo at `/app`. Fetched at build time with `git fetch --depth 1 origin <sha>`, so no future history ends up in the image. Then `pip install -e .` plus a pinned pytest.
+- A4. Task image: `python:3.12-slim` pinned by digest. Repo at `/app`. Fetched at build time with `git fetch --depth 1 origin <sha>`, so no future history ends up in the image. Then `pip install -e .` plus a pinned pytest. (S0.5: apt `git ca-certificates less`; `less` is needed by `test_echo_via_pager`; pins in `config/click.toml [image]`.)
 - A5. Network: build time needs network (git fetch and pip). The agent and verifier phases must work with no network. If 0.25.0 supports it, set network to none in `task.toml`. Either way, prove it with a `--network none` sandbox run.
 - A6. Verification runs in **shared** mode so the verifier sees the agent's changes. We never rely on `harbor task init` defaults.
 - A7. `base_commit` goes in `task.toml` under `[metadata]` together with `repo`, `repo_url`, `base_tag`, `license = "BSD-3-Clause"` (check against click's `LICENSE.txt`), `category`, `subsystem` and `generator`. If the Google Doc requires a top-level key, change one template.
@@ -63,7 +63,7 @@ Build order: environment, then one hand-built golden task through the full matri
 4. What do judges' Docker hosts look like: CPU arch (amd64/arm64), Docker-in-Docker or socket mount, network during build? [Multi-arch base image pinned by manifest-list digest. Workspace mounted at the same absolute path for DooD.]
 5. ~~Which LLM providers?~~ **Resolved:** OpenRouter with the user's own key (A14). Verified 2026-11-30: `inclusionai/ling-3.0-flash` HTTP 200 (prompt $0.021/M, completion $0.063/M tokens, 262k context, supports `response_format`, `temperature` and `seed`). Budget cap `SPECFORGE_MAX_USD` = 25. Event-issued credits (slide 9) are unconfirmed and not needed.
 6. Is there a required length or format for the demo video? [5–7 minutes, screen recording.]
-7. Is it acceptable to include docs/CHANGES.rst edits in the reference patch? [Yes. Allowed paths: `src/click/**`, `docs/**`, `CHANGES.rst`.]
+7. Is it acceptable to include docs/CHANGES.md edits in the reference patch? [Yes. Allowed paths: `src/click/**`, `docs/**`, `CHANGES.md`. Amended in S0.5: click 8.5.1 ships `CHANGES.md`, not `CHANGES.rst`.]
 8. ~~Submission template and Google Doc?~~ **Resolved 2026-11-30:** both are transcribed in `docs/innodata_hackathon_reference.md` (no separate `docs/submission_template/` or `docs/google_doc_notes.md`). The downloadable "template" is the 11-slide **idea-submission deck** (Part 2). It has no task-format details, but it is a submission artefact, so new step S6.4 fills it in for Track 1. The Google Doc (correct id `1dk_C057AJFQsL5UzmNZ1YoQB7AWSml7go0NUrX-UrCM`, lowercase `l` in `AWSml7`) matches the PDF. A7/A8 confirmed.
 9. ~~Submission form fields?~~ **Resolved 2026-11-30 (full form screenshot).** All fields are required: **Challenges** (dropdown; choose the Track 1 / Coding Task Factory option), **Prototype Brief** (text), **Technology Stack being used** (text, **max 1024 chars**), **GitHub Public Repository Link** (must start with `https://`; ours is `https://github.com/SamratKumar29/SpecForge`, public, default branch `master`), **Demo Video Link** (URL), **Upload your solution deck** (**PDF only, max 5 MB**). S6.3 and S6.4 produce all of them.
 10. The submission page lists three compulsory repos (`pallets/click`, `colinhacks/zod`, `open-source-parsers/jsoncpp`). **Resolved:** we use exactly one, `pallets/click` (allowed). Nothing is needed for zod or jsoncpp. The P2 adapter (S7.3, C6) may target only those two. README and TECHNICAL.md must state "Repository: https://github.com/pallets/click (one of the three compulsory repos)".
@@ -89,7 +89,7 @@ Verify each item by reading `harbor --help` / `harbor run --help` and the instal
 | R3 | The LLM implementer fails to converge | Search/replace edit format, normalized test feedback, max 5 iterations, over-generate 8 candidates for 5 slots, Plan B in §5 |
 | R4 | Replay cache misses because test output is nondeterministic | Normalize feedback (timings, tmp paths, addresses) before hashing. Unit-tested. Demo determinism check in S4.3 |
 | R5 | Tests over-specify (exact help text) and reject valid alternative solutions | Deterministic test lint: every asserted string literal must appear verbatim in `instruction.md`. Requirement-coverage tags. P1 alignment judge and blind solver |
-| R6 | Feature already exists upstream | Novelty check greps the base commit plus upstream `main` (recorded hash), `CHANGES.rst`, `docs/` and `examples/` for contract names. LLM-cited evidence must be a line that grep confirms |
+| R6 | Feature already exists upstream | Novelty check greps the base commit plus upstream `main` (recorded hash), `CHANGES.md`, `docs/` and `examples/` for contract names. LLM-cited evidence must be a line that grep confirms |
 | R7 | click's pytest config turns warnings into errors (`filterwarnings = error`?) | Verify in S0.5. No custom pytest markers (coverage tags live in comments). The outcome plugin emits no warnings |
 | R8 | Git "dubious ownership" inside the container breaks `git apply` | `git config --system --add safe.directory /app` in the Dockerfile |
 | R9 | Agents tamper with tests | `test.sh` restores `tests/` from the base commit (`git checkout <sha> -- tests && git clean -fdq tests`) before copying in the feature tests |
@@ -151,7 +151,7 @@ instruction.md
 task.toml
 environment/Dockerfile
 solution/solve.sh                 # cd /app && git apply /solution/solution.patch
-solution/solution.patch           # src/click/** (+docs/**, CHANGES.rst) only, never tests/
+solution/solution.patch           # src/click/** (+docs/**, CHANGES.md) only, never tests/
 tests/test.sh                     # restore tests/, add feature tests, run pytest w/ plugin, compute reward
 tests/test_sf_<slug>.py           # feature tests (copied to /app/tests/ at verify time)
 tests/fail_to_pass.json           # sorted node IDs of feature tests
@@ -235,7 +235,7 @@ class RepoAdapter(Protocol):                    # src/specforge/adapters/base.py
     def render_dockerfile(self) -> str: ...
     def workdir(self) -> str: ...                              # "/app"
     def feature_test_path(self, slug: str) -> str: ...         # "tests/test_sf_<slug>.py"
-    def allowed_patch_paths(self) -> list[str]: ...            # ["src/click/", "docs/", "CHANGES.rst"]
+    def allowed_patch_paths(self) -> list[str]: ...            # ["src/click/", "docs/", "CHANGES.md"]
     def public_api(self, repo: Path) -> list[ApiSymbol]: ...   # deterministic AST walk
     def test_style_examples(self, repo: Path, symbols: list[str]) -> str: ...
     def subsystem_of(self, path: str) -> str: ...
@@ -302,7 +302,7 @@ Goal: everything except the LLM. A task package can be produced from structured 
 
 - **S2.1 [P0] Data models and canonical JSON.** `models.py` (§2.3), `jsonio.py` (sorted keys, LF, trailing newline), `tests/test_models.py`.
   Acceptance: `make test` passes. `specforge schema` writes `docs/schemas/*.json`.
-- **S2.2 [P0] Adapter and repo analysis.** `adapters/base.py`, `adapters/click/adapter.py`, `analysis/api_surface.py` (AST of `src/click`: `__all__` exports, public classes and functions with signatures, `Option`/`Argument`/`ParamType` constructor parameters), `analysis/opportunity_map.py` (API surface, test inventory with test counts per module, docs headings, last 3 `CHANGES.rst` sections, subsystems).
+- **S2.2 [P0] Adapter and repo analysis.** `adapters/base.py`, `adapters/click/adapter.py`, `analysis/api_surface.py` (AST of `src/click`: `__all__` exports, public classes and functions with signatures, `Option`/`Argument`/`ParamType` constructor parameters), `analysis/opportunity_map.py` (API surface, test inventory with test counts per module, docs headings, last 3 `CHANGES.md` sections, subsystems).
   Acceptance: `specforge analyze` writes `work/analysis/opportunity_map.json`. `tests/test_analysis.py` asserts that `click.Option`, `click.Path` and `click.testing.CliRunner` are present and that the output is identical across two runs (hash compare).
 - **S2.3 [P0] Docker sandbox.** `sandbox/docker.py`: `build_base()`, `run_tests(patch: str|None, test_files: dict, f2p, p2p, network="none") -> Outcomes` reusing the **same** `test.sh`, plus the cached `baseline_p2p()` (3 runs, intersection of passed, stored in `work/baseline/<sha>/p2p.json`). Uses the docker CLI via subprocess.
   Acceptance: `specforge sandbox run fixtures/golden_task --with-solution` prints reward 1.0, and without `--with-solution` prints 0.0.
@@ -328,7 +328,7 @@ Goal: `specforge generate --n 1` produces a task that passes the P0 gauntlet wit
   Acceptance: `make test` passes. `make llm-smoke` (live, skipped without a key) first runs `bash scripts/openrouter_check.sh` (HTTP 200), then records one entry through the client and replays it with the network disabled.
 - **S3.2 [P0] Prompt registry and structured outputs.** `prompts/*.md` (front-matter `id`, `version`), Jinja rendering, JSON extraction plus Pydantic validation with 2 bounded re-asks (each re-ask is cached too).
   Acceptance: unit tests with a fake backend cover malformed JSON → re-ask → success, and failure after 2 re-asks.
-- **S3.3 [P0] Ideation, dedup and novelty.** `stages/ideate.py` (input: opportunity map plus the taxonomy; asks for at least 3 candidates per category with fingerprints), `dedup.py` (deterministic: collision on `(target_symbol, observable_effect)` or `(category, target_symbol)` means reject), `novelty.py` (grep the base commit and `upstream_main_commit` across `src/`, `docs/`, `examples/`, `CHANGES.rst` for each proposed name and param; LLM verdict over grep context; cited lines must exist).
+- **S3.3 [P0] Ideation, dedup and novelty.** `stages/ideate.py` (input: opportunity map plus the taxonomy; asks for at least 3 candidates per category with fingerprints), `dedup.py` (deterministic: collision on `(target_symbol, observable_effect)` or `(category, target_symbol)` means reject), `novelty.py` (grep the base commit and `upstream_main_commit` across `src/`, `docs/`, `examples/`, `CHANGES.md` for each proposed name and param; LLM verdict over grep context; cited lines must exist).
   Acceptance: `specforge ideate --n 12` writes `work/runs/<id>/candidates.json` with at least 8 accepted candidates covering all 4 categories, and every rejection has a reason.
 - **S3.4 [P0] Spec writer.** `stages/spec.py` writes TaskSpec as JSON and the packager renders `instruction.md`. Deterministic spec lint: required sections; R ids; non-empty interface; every `exact_strings` entry appears in the examples or requirements; no implementation hints (regex ban on `src/click/`, "modify the function", "in core.py", and so on).
   Acceptance: for 2 accepted candidates, the spec lint passes, and the rendered `instruction.md` files are committed under `work/` for review.

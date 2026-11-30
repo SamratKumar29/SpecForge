@@ -285,7 +285,7 @@ Goal: prove the exact task format end to end before writing any generation logic
   `harbor run -p fixtures/golden_task -a nop -k 1 -o runs/golden/nop --no-delete -y` gives reward 0.0 and `grading_details.json` shows `p2p_failed == 0`.
   `harbor run -p fixtures/golden_task -a oracle -k 1 -o runs/golden/oracle_{1,2,3} --no-delete -y` gives 1.0 three times.
 - **S1.4 [P0] Record learnings.** Update `docs/harbor-notes.md` with everything learned (paths, timings, gotchas). Write `make docker-clean` using the H6 labels.
-  Acceptance: `make docker-clean` removes the containers left behind by the `--no-delete` runs (`docker ps -a` before and after).
+  Acceptance: `make docker-clean` removes the containers and the `<trial>__env-main` images left behind by the `--no-delete` runs (`docker ps -a` and `docker images` before and after). (Amended in S0.3: in 0.25.0 `--no-delete` already removes containers via `docker compose down` and leaves images; see `docs/harbor-notes.md` H6.)
 
 Phase 1 exit gate: golden task gives nop 0.0 (P2P all pass) and oracle 1.0 three times, and the facts are documented.
 

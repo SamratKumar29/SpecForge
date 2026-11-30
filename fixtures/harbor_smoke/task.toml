@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[metadata]
+fixture = "harbor_smoke"
+hand_built = true
+purpose = "S0.3: prove nop/oracle rewards and output layout on Harbor 0.25.0"
+
+[verifier]
+environment_mode = "shared"
+timeout_sec = 120.0
+
+[agent]
+timeout_sec = 120.0
+
+[environment]
+build_timeout_sec = 600.0

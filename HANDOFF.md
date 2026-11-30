@@ -11,9 +11,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.2 (Harbor 0.25.0 installed and interrogated) |
-| Exact next step | **S0.3: Harbor smoke task** (plan.md §3, Phase 0) |
-| Last green commit | `S0.2: harbor 0.25.0 facts` |
+| Last completed step | S0.3 (Harbor smoke task: nop 0.0, oracle 1.0) |
+| Exact next step | **S0.4: Clone click and pin the base commit** (plan.md §3, Phase 0) |
+| Last green commit | `S0.3: harbor smoke task` |
 | Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
 | Manual fixes to date | 0 |
@@ -25,7 +25,8 @@
 |---|---|---|
 | S0.1 | done | Entry 2 |
 | S0.2 | done | Entry 3 |
-| S0.3–S0.5 | todo | |
+| S0.3 | done | Entry 4 |
+| S0.4–S0.5 | todo | |
 | S1.1–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -246,3 +247,63 @@ EXIT=0
 - H7 (`--ae` reaching `solve.sh`) is only read from source, not tested at runtime (P2 only).
 - `docs/` reference files (PDF, `innodata_hackathon_reference.md`) remain untracked.
 **Exact next step:** S0.3: Harbor smoke task. Create `fixtures/harbor_smoke/` (python-slim, `[verifier] environment_mode = "shared"`, `solve.sh` writes a file, `test.sh` checks it and writes `/logs/verifier/reward.txt`), then run the PDF nop/oracle commands with `-o runs/smoke/{nop,oracle}` and read `.verifier_result.rewards.reward` from the trial `result.json`.
+
+### Entry 4: S0.3 Harbor smoke task. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- Created the hand-built fixture `fixtures/harbor_smoke/`: `python:3.12-slim` pinned by manifest-list digest, `WORKDIR /app`, explicit `[verifier] environment_mode = "shared"`, `solve.sh` writes `/app/hello.txt`, `test.sh` checks it and always writes `/logs/verifier/reward.txt`.
+- Ran the PDF nop and oracle commands verbatim and read the rewards from each trial's `result.json`.
+- Recorded the runtime layout (H5) and the real `--no-delete` behaviour (H6) in `docs/harbor-notes.md`.
+**Files changed:**
+- fixtures/harbor_smoke/{task.toml, instruction.md, environment/Dockerfile, solution/solve.sh, tests/test.sh} (created; scripts chmod +x)
+- docs/harbor-notes.md (modified): H5 runtime layout row, H6 `--no-delete` row, "Smoke task (S0.3)" section
+- plan.md (modified): S1.4 acceptance wording (amendment below)
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ docker buildx imagetools inspect python:3.12-slim --format '{{json .Manifest.Digest}}'
+"sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+$ .venv/bin/harbor lint --ignore shared-verifier fixtures/harbor_smoke
+LINT_EXIT=0
+$ docker ps -a   (after both runs; Harbor containers)
+(none)
+$ docker images | grep -iE "smoke"
+harbor_smoke__yqal6er__env-main:latest  6eafa43a9207
+harbor_smoke__jvubsxh__env-main:latest  739d35f03c49
+$ job result.json keys (oracle)
+['finished_at', 'id', 'n_total_trials', 'started_at', 'stats', 'updated_at']
+stats.evals.oracle__adhoc: n_trials 1, n_errors 0, metrics [{"mean": 1.0}], reward_stats {"reward": {"1.0": ["harbor_smoke__jvubsxh"]}}
+```
+**Acceptance check:** `harbor run -p fixtures/harbor_smoke -a nop -k 1 -o runs/smoke/nop --no-delete -y` gives 0.0 and the same with `-a oracle` gives 1.0, read from the H5 files. PASSED
+```text
+$ .venv/bin/harbor run -p fixtures/harbor_smoke -a nop -k 1 -o runs/smoke/nop --no-delete -y
+│      1 │          0 │ 0.000 │
+Results written to runs/smoke/nop/2026-11-30__17-00-13/result.json
+RUN_EXIT=0
+$ .venv/bin/harbor run -p fixtures/harbor_smoke -a oracle -k 1 -o runs/smoke/oracle --no-delete -y
+│ 1.0    │     1 │
+Results written to runs/smoke/oracle/2026-11-30__17-00-54/result.json
+RUN_EXIT=0
+== nop trial dir: runs/smoke/nop/2026-11-30__17-00-13/harbor_smoke__YQaL6eR/
+verifier: reward.txt  test-stdout.txt      agent: (empty)
+reward = 0.0 | mode = shared | exception = None
+0.0
+smoke verifier: reward=0.0
+== oracle trial dir: runs/smoke/oracle/2026-11-30__17-00-54/harbor_smoke__jvubsxh/
+verifier: reward.txt  test-stdout.txt      agent: oracle.txt
+reward = 1.0 | mode = shared | exception = None
+1.0
+smoke verifier: reward=1.0
+```
+**Deviations from plan / amendments:**
+- Amendment: plan.md S1.4 acceptance now says `make docker-clean` removes leftover containers **and `<trial>__env-main` images**, checked with `docker ps -a` and `docker images`. Reason: in 0.25.0 `--no-delete` runs `docker compose down` (containers gone) and keeps images (`docker.py:1187-1220`), so the original "containers" check would be vacuous.
+**PDF conflicts or new Harbor facts discovered:**
+- `harbor run` exits 0 whether the reward is 0.0 or 1.0; the runner must parse `result.json`.
+- Trial dir names keep the task's case (`harbor_smoke__YQaL6eR`) but the compose project/image names are lowercased (`harbor_smoke__yqal6er__env-main`).
+- Shared mode works: the verifier saw the oracle's `/app/hello.txt` (confirms A6/H3 at runtime).
+**Manual fixes to generated outputs:**
+- none (the fixture is hand-built by design, C1)
+**Open issues:**
+- Two smoke images remain locally (`harbor_smoke__*__env-main`); kept as input for the S1.4 `docker-clean` before/after check.
+- `docs/submission_template/` and `docs/google_doc_notes.md` still missing; `docs/` reference files remain untracked.
+**Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check.

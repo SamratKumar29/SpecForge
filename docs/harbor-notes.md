@@ -38,9 +38,11 @@ Web docs track newer releases; trust this file over them.
 | H5 | Trial dir | `<job_dir>/<task_name[:32]>__<7-char shortuuid>/` | `H/models/trial/config.py:585-588` |
 | H5 | Trial result | `<trial_dir>/result.json` (`TrialResult`); reward at JSON path `.verifier_result.rewards.reward`; errors at `.exception_info` (also `<trial_dir>/exception.txt`); `verifier_environment_mode` recorded | `H/models/trial/paths.py:289-298`; `H/models/trial/result.py:75-97` |
 | H5 | Null reward | `verifier_result` is null or has no rewards → `reward_valid == False` | `H/models/trial/result.py:123-129` |
+| H5 | Runtime layout (S0.3) | `runs/smoke/oracle/2026-11-30__17-00-54/harbor_smoke__jvubsxh/{agent/oracle.txt, artifacts/, config.json, lock.json, result.json, trial.log, verifier/{reward.txt,test-stdout.txt}}`. nop leaves `agent/` empty. Job `result.json` keys: `finished_at, id, n_total_trials, started_at, stats, updated_at`; `stats.evals["<agent>__adhoc"].metrics[0].mean` and `.reward_stats.reward` map reward → trial names | S0.3 runs (below) |
 | H5 | Host log copies | `<trial_dir>/verifier/` (mounted from `/logs/verifier`: `reward.txt`, `test-stdout.txt`, our own files), `<trial_dir>/agent/` (oracle writes `oracle.txt`), `<trial_dir>/trial.log` | `H/models/trial/paths.py:12-49`, `:249-264`; `H/agents/oracle.py:21` |
 | H6 | Container naming | Docker Compose project = sanitized `<trial_name>__env` (lowercased; chars outside `[a-z0-9_-]` → `-`); service `main` | `H/trial/trial.py:1468`; `H/environments/docker/docker.py:94-107`, `:718`; `H/environments/docker/docker-compose-build.yaml` |
 | H6 | Labels | standard compose label `com.docker.compose.project=<project>` (Harbor filters on it) | `H/environments/docker/docker_unix.py:209-215` |
+| H6 | `--no-delete` effect (runtime, S0.3) | stop runs `docker compose down` (**containers removed, images kept**); `--delete` runs `down --rmi local --volumes --remove-orphans`. Leftover after `--no-delete`: image `<project>-main:latest`, e.g. `harbor_smoke__jvubsxh__env-main:latest`; `docker ps -a` showed no Harbor containers | `H/environments/docker/docker.py:1187-1220`; S0.3 `docker images` / `docker ps -a` |
 | H6 | Network none | `network_mode: none` compose overlay exists for `no-network` | `H/environments/docker/docker-compose-no-network.yaml` |
 | H7 | `--ae` | **exists**: `--ae, --agent-env KEY=VALUE` (repeatable). Oracle comment says the trial scopes agent `extra_env` around the run, with `[solution] env` taking priority. Not yet verified at runtime | `harbor run --help`; `H/agents/oracle.py:35-42`, `:126-136` |
 | H8 | Task linters | `harbor lint TASK_DIR...` (static; `--json`, `--ignore`, `--select`, `--extend-select`), exit 1 on findings. `harbor check <path>` is an LLM rubric check (default agent `claude-code`, model `claude-sonnet-4-6`), so it costs money and needs keys. No `harbor tasks check` | `harbor lint --help`, `harbor check --help`, `harbor tasks --help` (no subcommands) |
@@ -66,6 +68,17 @@ top-level loads OK; dump has base_commit: False
 - `base_commit` lives under `[metadata]` (A7). A top-level key would be silently dropped by Harbor and flagged by lint (C10).
 - Reward: write only `reward.txt`. Never write `reward.json`; name the details file `grading_details.json`.
 - Read the reward from `<-o>/<job_name>/<trial>/result.json` → `.verifier_result.rewards.reward`. Pass `--job-name` only if verified necessary; otherwise glob the single trial dir.
+
+### Smoke task (S0.3)
+`fixtures/harbor_smoke/` (python:3.12-slim by digest, explicit shared verifier) with the PDF commands:
+```text
+$ harbor lint --ignore shared-verifier fixtures/harbor_smoke        -> exit 0
+$ harbor run -p fixtures/harbor_smoke -a nop -k 1 -o runs/smoke/nop --no-delete -y
+  -> reward = 0.0 | mode = shared | exception = None   (24 s incl. first build)
+$ harbor run -p fixtures/harbor_smoke -a oracle -k 1 -o runs/smoke/oracle --no-delete -y
+  -> reward = 1.0 | mode = shared | exception = None   (12 s)
+```
+`harbor run` exits 0 in both cases; the exit code does not reflect the reward, so always parse `result.json`.
 
 ## Submission template / Google Doc reconciliation (§1.5 Q8)
 

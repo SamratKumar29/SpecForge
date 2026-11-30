@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 2: Deterministic backbone (Phase 1 exit gate met) |
-| Last completed step | S1.4 (harbor-notes learnings, `make docker-clean`) |
-| Exact next step | **S2.1: Data models and canonical JSON** (plan.md §3, Phase 2) |
-| Last green commit | `S1.4: harbor learnings and make docker-clean` |
+| Last completed step | S2.1 (data models, canonical JSON, `specforge schema`) |
+| Exact next step | **S2.2: Adapter and repo analysis** (plan.md §3, Phase 2) |
+| Last green commit | `S2.1: data models and canonical JSON` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -36,7 +36,8 @@
 | S1.2 | done | Entry 10 |
 | S1.3 | done | Entry 11 |
 | S1.4 | done | Entry 12 |
-| S2.1–S2.8 | todo | |
+| S2.1 | done | Entry 13 |
+| S2.2–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
 | S5.1–S5.4 | todo | |
@@ -792,3 +793,54 @@ EXIT=0
 **Open issues:**
 - Adopting `network_mode = "no-network"` in task.toml is still open (S2.4/S2.6); the `--network none` sandbox run stays the P0 no-network evidence.
 **Exact next step:** S2.1: Data models and canonical JSON. Write `src/specforge/models.py` (§2.3), `src/specforge/jsonio.py` (sorted keys, LF, trailing newline), `tests/test_models.py`, and a `specforge schema` subcommand that writes `docs/schemas/*.json`.
+
+### Entry 13: S2.1 Data models and canonical JSON. 2026-11-30 19:30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- `src/specforge/models.py`: the §2.3 models (Pydantic v2) with `extra="forbid"`, `base_commit` = 40 lowercase hex, requirement ids `R<n>` (n ≥ 1), also in `TestSuite.coverage`. `TestSuite.__test__ = False` so pytest does not try to collect it.
+- `src/specforge/jsonio.py`: `dumps` (sorted keys, indent 2, UTF-8, trailing LF; accepts models), `write_json`, `read_json`. List order is left to the caller.
+- `specforge schema [--out docs/schemas]` writes the JSON Schema of `CandidateFeature, TaskSpec, TestSuite, ReferenceSolution, ValidationResult, AttemptRecord`.
+- `pydantic>=2.12` added as a direct dependency (already installed via Harbor, 2.14.4 in `requirements.lock`; lock unchanged).
+**Files changed:**
+- src/specforge/models.py, src/specforge/jsonio.py, tests/test_models.py (created)
+- src/specforge/cli.py (modified): subcommands, `schema`
+- pyproject.toml (modified): `pydantic>=2.12`
+- docs/schemas/*.json (created by `specforge schema`)
+- HANDOFF.md (modified)
+**Commands run and real results:**
+```text
+$ .venv/bin/python -m pytest tests/test_models.py -v
+test_taskspec_roundtrip_via_canonical_json PASSED
+test_taskspec_rejects_invalid x5 (extra key, short sha, uppercase sha, bad category, R0) PASSED
+test_testsuite_coverage_ids_and_not_collected PASSED
+test_attempt_manual_fix_defaults_false PASSED
+test_dumps_is_canonical PASSED
+test_write_json_bytes PASSED
+test_schema_command_is_deterministic PASSED
+11 passed in 0.18s
+```
+**Acceptance check:** `make test` passes; `specforge schema` writes `docs/schemas/*.json`. PASSED
+```text
+$ make test
+28 passed in 0.99s
+$ .venv/bin/specforge schema ; echo EXIT=$?
+docs/schemas/CandidateFeature.json
+docs/schemas/TaskSpec.json
+docs/schemas/TestSuite.json
+docs/schemas/ReferenceSolution.json
+docs/schemas/ValidationResult.json
+docs/schemas/AttemptRecord.json
+EXIT=0
+$ sha256sum docs/schemas/*.json | sha256sum     (run 1, then again after a second `specforge schema`)
+2677ce263a9f94f02f78b845caabb9b4f9192df7f576bce5d4c095eec5c3c4ba  -
+2677ce263a9f94f02f78b845caabb9b4f9192df7f576bce5d4c095eec5c3c4ba  -
+```
+**Deviations from plan / amendments:**
+- Added stricter validation than §2.3 shows (`extra="forbid"`, sha and R-id patterns) so malformed LLM output fails early in S3.2. Field names and types are unchanged.
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- `ApiSymbol` (used by `RepoAdapter.public_api`) is defined in S2.2 with the analysis code.
+**Exact next step:** S2.2: Adapter and repo analysis. Write `adapters/base.py` (RepoAdapter protocol), `adapters/click/adapter.py`, `analysis/api_surface.py` and `analysis/opportunity_map.py`, `specforge analyze` → `work/analysis/opportunity_map.json`, and `tests/test_analysis.py` (Option, Path, CliRunner present; identical hash over two runs).

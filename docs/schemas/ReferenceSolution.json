@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "files_touched": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Files Touched",
+      "type": "array"
+    },
+    "iterations": {
+      "title": "Iterations",
+      "type": "integer"
+    },
+    "patch": {
+      "title": "Patch",
+      "type": "string"
+    },
+    "symbols_touched": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Symbols Touched",
+      "type": "array"
+    }
+  },
+  "required": [
+    "patch",
+    "files_touched",
+    "symbols_touched",
+    "iterations"
+  ],
+  "title": "ReferenceSolution",
+  "type": "object"
+}

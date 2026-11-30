@@ -1,0 +1,171 @@
+{
+  "$defs": {
+    "BehaviourFingerprint": {
+      "additionalProperties": false,
+      "properties": {
+        "observable_effect": {
+          "title": "Observable Effect",
+          "type": "string"
+        },
+        "subsystem": {
+          "title": "Subsystem",
+          "type": "string"
+        },
+        "target_symbol": {
+          "title": "Target Symbol",
+          "type": "string"
+        },
+        "trigger": {
+          "title": "Trigger",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_symbol",
+        "trigger",
+        "observable_effect",
+        "subsystem"
+      ],
+      "title": "BehaviourFingerprint",
+      "type": "object"
+    },
+    "Category": {
+      "enum": [
+        "new_option_or_param",
+        "behaviour_change",
+        "validation_error_semantics",
+        "feature_interaction"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "NoveltyEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "base_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Base Commit",
+          "type": "string"
+        },
+        "grep_hits": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Grep Hits",
+          "type": "object"
+        },
+        "llm_cited_lines_verified": {
+          "title": "Llm Cited Lines Verified",
+          "type": "boolean"
+        },
+        "llm_verdict": {
+          "enum": [
+            "novel",
+            "exists",
+            "unsure"
+          ],
+          "title": "Llm Verdict",
+          "type": "string"
+        },
+        "upstream_main_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Upstream Main Commit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_commit",
+        "upstream_main_commit",
+        "grep_hits",
+        "llm_verdict",
+        "llm_cited_lines_verified"
+      ],
+      "title": "NoveltyEvidence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "category": {
+      "$ref": "#/$defs/Category"
+    },
+    "fingerprint": {
+      "$ref": "#/$defs/BehaviourFingerprint"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "novelty": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NoveltyEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "proposed_public_names": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Proposed Public Names",
+      "type": "array"
+    },
+    "rationale": {
+      "title": "Rationale",
+      "type": "string"
+    },
+    "reject_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reject Reason"
+    },
+    "slug": {
+      "title": "Slug",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "rejected",
+        "accepted"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "slug",
+    "title",
+    "category",
+    "summary",
+    "rationale",
+    "fingerprint",
+    "proposed_public_names",
+    "status"
+  ],
+  "title": "CandidateFeature",
+  "type": "object"
+}

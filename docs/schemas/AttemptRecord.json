@@ -1,0 +1,83 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "cost_usd": {
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "duration_s": {
+      "title": "Duration S",
+      "type": "number"
+    },
+    "llm_calls": {
+      "title": "Llm Calls",
+      "type": "integer"
+    },
+    "manual_fix": {
+      "default": false,
+      "title": "Manual Fix",
+      "type": "boolean"
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "retry",
+        "repair",
+        "reject",
+        "error"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "stage": {
+      "title": "Stage",
+      "type": "string"
+    },
+    "tokens_in": {
+      "title": "Tokens In",
+      "type": "integer"
+    },
+    "tokens_out": {
+      "title": "Tokens Out",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "candidate_id",
+    "stage",
+    "attempt",
+    "outcome",
+    "reason",
+    "llm_calls",
+    "tokens_in",
+    "tokens_out",
+    "cost_usd",
+    "duration_s"
+  ],
+  "title": "AttemptRecord",
+  "type": "object"
+}

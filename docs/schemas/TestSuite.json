@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "coverage": {
+      "additionalProperties": {
+        "items": {
+          "pattern": "^R[1-9][0-9]*$",
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Coverage",
+      "type": "object"
+    },
+    "dropped": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Dropped",
+      "type": "array"
+    },
+    "fail_to_pass": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fail To Pass",
+      "type": "array"
+    },
+    "filename": {
+      "title": "Filename",
+      "type": "string"
+    },
+    "pass_to_pass": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Pass To Pass",
+      "type": "array"
+    }
+  },
+  "required": [
+    "filename",
+    "content",
+    "coverage",
+    "fail_to_pass",
+    "pass_to_pass",
+    "dropped"
+  ],
+  "title": "TestSuite",
+  "type": "object"
+}

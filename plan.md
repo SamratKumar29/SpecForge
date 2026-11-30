@@ -2,7 +2,8 @@
 
 > Audience: AI coding assistants that run one step per session (up to 3 adjacent steps, see §6) with no prior context.
 > **Before you start any step, read `HANDOFF.md` (current state + last entry) and then this file.**
-> Source of truth: `Innodata AI Hackathon - Participant Submission Process and Guidelines.pdf` (titled "Participant Guide & Technical Specifications"). If this plan and the PDF disagree, the PDF wins. Record the conflict in `HANDOFF.md`.
+> Source of truth: `Innodata AI Hackathon - Participant Submission Process and Guidelines.pdf` (titled "Participant Guide & Technical Specifications"), transcribed in `docs/innodata_hackathon_reference.md` Part 1. The organiser Google Doc has the same content (checked 2026-11-30). If this plan and the PDF disagree, the PDF wins. Record the conflict in `HANDOFF.md`.
+> **Hard deadline: Dec 6, 2026, 23:55 IST** (Hack2skill "Prototype Submissions" module; countdown confirmed on 2026-11-30, see §1.5 Q1).
 
 ---
 
@@ -31,6 +32,7 @@ Build order: environment, then one hand-built golden task through the full matri
 - A1. Base commit = click **8.5.1** → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`. Fallbacks in order: 8.5.0, then 8.4.2, used only if the baseline suite fails in Docker.
 - A2. Pin `harbor==0.25.0` exactly. `pip install "harbor==0.25.*"` should resolve to the same version because pip skips pre-releases.
 - A3. The pipeline is written in Python 3.12 and lives in one venv (`.venv`) that also contains Harbor. Our LLM client reuses `litellm`, which Harbor already pulls in, behind our own interface. We use argparse for our CLI to avoid any confusion with the click version under test.
+- A14. LLM provider = **OpenRouter** (resolved §1.5 Q5). Env vars (names in `.env.example`): `OPENROUTER_API_KEY`, `SPECFORGE_LLM_BASE_URL` (API root `https://openrouter.ai/api/v1`, no `/chat/completions`), `SPECFORGE_LLM_MODEL` (default `inclusionai/ling-3.0-flash`), `SPECFORGE_LLM_MODE`, `SPECFORGE_MAX_USD`. Through litellm the model string is `openrouter/<id>`. Use pinned model ids only; never record with the `openrouter/free` router (R12). `.env.example` defaults to `replay`; developers use `record` during generation (`live` writes no cache and must not be used for task generation).
 - A4. Task image: `python:3.12-slim` pinned by digest. Repo at `/app`. Fetched at build time with `git fetch --depth 1 origin <sha>`, so no future history ends up in the image. Then `pip install -e .` plus a pinned pytest.
 - A5. Network: build time needs network (git fetch and pip). The agent and verifier phases must work with no network. If 0.25.0 supports it, set network to none in `task.toml`. Either way, prove it with a `--network none` sandbox run.
 - A6. Verification runs in **shared** mode so the verifier sees the agent's changes. We never rely on `harbor task init` defaults.
@@ -55,14 +57,16 @@ Build order: environment, then one hand-built golden task through the full matri
 - **C10. Location of `base_commit` (found in S0.2).** The PDF says the hash is "recorded in `task.toml` under `base_commit`". Harbor 0.25.0 silently drops an unknown top-level `base_commit` and `harbor lint` flags it (`unknown-config-field`), while `[metadata]` is free-form. We keep A7 (`[metadata] base_commit`). If the Google Doc demands a top-level key, change one template and add `--ignore unknown-config-field`.
 
 ### 1.5 Open questions (unresolved; defaults in brackets)
-1. What is the submission deadline? The PDF only gives Dec 20 for finalist presentations. The submission page shows an ending date of `06/12/2026 11:55 PM IST`, read as **Dec 6, 2026** (DD/MM; unconfirmed). [Target: P0 MVP (Phase 4 exit) within about 3.5 working days. Any time left before Dec 6 is slack only, not planned work.]
-2. Which task.toml fields does the Google Doc require (name and location of `base_commit`, licensing field name, repo fields, `schema_version`)? [A7]
-3. What format does the Google Doc expect for `fail_to_pass.json` / `pass_to_pass.json`? [A8]
+1. ~~What is the submission deadline?~~ **Resolved 2026-11-30:** the submission page's "Prototype Submissions" countdown showed `06d:00h:20m` against the ending date `06/12/2026 11:55:00 PM (IST)`, so the format is DD/MM and the **hard deadline is Dec 6, 2026, 23:55 IST**. Finalists present Dec 20. [Calendar in §3. P0 MVP (Phase 4 exit) by end of Dec 3; Phase 5 Dec 4; Phase 6, video and deck Dec 5; submit by Dec 6 noon IST to keep a buffer.]
+2. ~~Which task.toml fields does the Google Doc require?~~ **Resolved:** the Google Doc has the same text as the PDF and names only `base_commit` ("recorded in task.toml under base_commit") plus "repository details, base commit hash, and licensing". No other field names. A7 confirmed; see C10.
+3. ~~F2P/P2P format?~~ **Resolved:** the sources only say "SWE-bench-style `tests/fail_to_pass.json` and `tests/pass_to_pass.json`". A8 (sorted JSON arrays of pytest node IDs) confirmed.
 4. What do judges' Docker hosts look like: CPU arch (amd64/arm64), Docker-in-Docker or socket mount, network during build? [Multi-arch base image pinned by manifest-list digest. Workspace mounted at the same absolute path for DooD.]
-5. Which LLM providers and quotas does the event provide? [Any OpenAI-compatible or Anthropic endpoint via env vars. Budget cap `SPECFORGE_MAX_USD`, default 25.]
+5. ~~Which LLM providers?~~ **Resolved:** OpenRouter with the user's own key (A14). Verified 2026-11-30: `inclusionai/ling-3.0-flash` HTTP 200 (prompt $0.021/M, completion $0.063/M tokens, 262k context, supports `response_format`, `temperature` and `seed`). Budget cap `SPECFORGE_MAX_USD` = 25. Event-issued credits (slide 9) are unconfirmed and not needed.
 6. Is there a required length or format for the demo video? [5–7 minutes, screen recording.]
 7. Is it acceptable to include docs/CHANGES.rst edits in the reference patch? [Yes. Allowed paths: `src/click/**`, `docs/**`, `CHANGES.rst`.]
-8. The submission page offers a downloadable template. The user places it in `docs/submission_template/` and notes from the Google Doc in `docs/google_doc_notes.md`. [S0.2 must read both, reconcile A7 (task.toml fields) and A8 (F2P/P2P format) with them, update §1.3 accordingly, and record every conflict with the PDF in §1.4. If either path is missing when S0.2 runs, log it as an open issue in HANDOFF and keep A7/A8 as defaults.]
+8. ~~Submission template and Google Doc?~~ **Resolved 2026-11-30:** both are transcribed in `docs/innodata_hackathon_reference.md` (no separate `docs/submission_template/` or `docs/google_doc_notes.md`). The downloadable "template" is the 11-slide **idea-submission deck** (Part 2). It has no task-format details, but it is a submission artefact, so new step S6.4 fills it in for Track 1. The Google Doc (correct id `1dk_C057AJFQsL5UzmNZ1YoQB7AWSml7go0NUrX-UrCM`, lowercase `l` in `AWSml7`) matches the PDF. A7/A8 confirmed.
+9. Does the submission form need more than the repo link and deck (for example a video URL or a repo URL field)? [Assume: public repo URL + video link + filled deck. A human checks the form before S6.4.]
+10. The submission page lists three compulsory repos (`pallets/click`, `colinhacks/zod`, `open-source-parsers/jsoncpp`). **Resolved:** we use exactly one, `pallets/click` (allowed). Nothing is needed for zod or jsoncpp. The P2 adapter (S7.3, C6) may target only those two. README and TECHNICAL.md must state "Repository: https://github.com/pallets/click (one of the three compulsory repos)".
 
 ### 1.6 Harbor facts that MUST be verified against 0.25.0 (S0.2 records them in `docs/harbor-notes.md`)
 > Verified in S0.2: see `docs/harbor-notes.md`. H7 (`--ae`) exists but its runtime effect on the oracle is not yet tested. H8: `harbor lint` exists and joins the gauntlet (with `--ignore shared-verifier`, C9).
@@ -91,6 +95,8 @@ Verify each item by reading `harbor --help` / `harbor run --help` and the instal
 | R9 | Agents tamper with tests | `test.sh` restores `tests/` from the base commit (`git checkout <sha> -- tests && git clean -fdq tests`) before copying in the feature tests |
 | R10 | Judges' environment differs (arch, DooD) | Multi-arch digest pin. S4.6 clean-room run inside a container with the socket mounted at the same path |
 | R11 | Event LLM quota is exhausted | Budget guard, per-stage token logging, cache everything, use a cheaper model for ideation and judging |
+| R12 | `openrouter/free` routes each call to a different underlying model (2026-11-30: it returned `nvidia/nemotron-3-ultra-550b-a55b:free`), so runs are irreproducible and the declared model list is unbounded | Pin explicit model ids in `config/models.toml`. The cache stores the returned `model` field. `scripts/check_docs.py` requires every returned id in TECHNICAL.md. Use `openrouter/free` only for manual smoke checks |
+| R13 | Hard deadline Dec 6, 23:55 IST with about 6 calendar days left on Nov 30 | Calendar in §3; cut line §5 applies from Dec 4 if Phase 4 is not done |
 
 ---
 
@@ -106,7 +112,7 @@ SpecForge/
 ├── Makefile                     # single entry point for all commands
 ├── pyproject.toml               # package `specforge`, console script `specforge`
 ├── requirements.lock            # `pip freeze` of the verified venv (incl. harbor==0.25.0)
-├── .env.example                 # SPECFORGE_* and provider key NAMES only, no values
+├── .env.example                 # OPENROUTER_API_KEY (empty) + SPECFORGE_* names/defaults (A14), no secrets
 ├── config/
 │   ├── click.toml               # repo_url, tag, base_commit, upstream_main_commit, image digest, pytest pin
 │   ├── models.toml              # stage -> provider/model/params; price table
@@ -134,7 +140,7 @@ SpecForge/
 ├── cache/llm/<sha256>.json      # committed record/replay cache
 ├── evidence/                    # REPORT.md, summary.json, diversity.csv, validation/*.json, logs/**, failures/**, manual_fixes.jsonl
 ├── docs/harbor-notes.md, TECHNICAL.md, DEMO_SCRIPT.md
-├── scripts/clone_repo.sh, judge_repro.sh, check_docs.py
+├── scripts/clone_repo.sh, judge_repro.sh, check_docs.py, openrouter_check.sh (raw curl key/model check)
 ├── work/                        # gitignored: click clone, worktrees, baseline outcomes
 └── runs/                        # gitignored: raw harbor output dirs
 ```
@@ -249,6 +255,8 @@ class LLMClient(Protocol):                      # src/specforge/llm/client.py
 
 Time boxes assume about 28 focused hours (3.5 days). Cumulative targets: Phase 1 exit at about 6.5 h, **submittable MVP at about 22.5 h (Phase 4 exit)**, final freeze at 28 h.
 
+**Calendar (hard deadline Dec 6, 2026, 23:55 IST):** Nov 30–Dec 1: Phases 0–1. Dec 1–2: Phase 2. Dec 2–3: Phase 3 and Phase 4 (**MVP by end of Dec 3**). Dec 4: Phase 5 (P1). Dec 5: Phase 6, demo video, deck (S6.4). Dec 6: buffer; submit by noon IST. If Phase 4 is not done by end of Dec 4, apply the §5 cut line immediately and skip Phase 5.
+
 **Every step's acceptance check must actually run, and its real output gets pasted into `HANDOFF.md`.**
 
 ### Phase 0: Environment and verified facts (P0, 2.5 h)
@@ -307,7 +315,7 @@ Goal: everything except the LLM. A task package can be produced from structured 
   Acceptance: `specforge validate fixtures/golden_task` exits 0 and the JSON shows all P0 checks passing.
 - **S2.7 [P0] Evidence report v0.** `report/evidence.py` plus a template that writes `evidence/REPORT.md` and `evidence/summary.json`.
   Acceptance: `make report` produces a table with the golden row (marked "hand-built fixture").
-- **S2.8 [P0] Make targets and README v0.** Targets: `setup check-env clone baseline validate TASK=… validate-all report test docker-clean`.
+- **S2.8 [P0] Make targets and README v0.** Targets: `setup check-env clone baseline validate TASK=… validate-all report test docker-clean`. The PDF requires "Harbor CLI 0.25.x available on PATH": README tells users to `source .venv/bin/activate`, and `make check-env` also prints `command -v harbor` and warns when it is not the venv's 0.25.x.
   Acceptance: `git clone . /tmp/sf_fresh && cd /tmp/sf_fresh && make setup clone baseline && make validate TASK=fixtures/golden_task` succeeds (paste the tail).
 
 Phase 2 exit gate: one command validates a package end to end, and a fresh clone reproduces it.
@@ -315,9 +323,9 @@ Phase 2 exit gate: one command validates a package end to end, and a fresh clone
 ### Phase 3: LLM stages and the first generated task (P0, 7 h)
 Goal: `specforge generate --n 1` produces a task that passes the P0 gauntlet with no manual edits.
 
-- **S3.1 [P0] LLM client and cache.** `llm/client.py`, `backends.py` (litellm wrapper; keys only from env; model ids from `config/models.toml`), `cache.py` (modes per §2.3, atomic writes), `normalize.py` (strip durations, `/tmp/…` paths, `0x…` addresses, pytest timing lines), `budget.py` (`SPECFORGE_MAX_USD`).
+- **S3.1 [P0] LLM client and cache.** `llm/client.py`, `backends.py` (litellm wrapper calling `openrouter/<SPECFORGE_LLM_MODEL>` with `api_base=SPECFORGE_LLM_BASE_URL` and `OPENROUTER_API_KEY`, per A14; keys only from env; per-stage model ids from `config/models.toml`, falling back to `SPECFORGE_LLM_MODEL`; temperature 0 and `seed` sent; the returned `model` field stored in every cache entry), `cache.py` (modes per §2.3, atomic writes), `normalize.py` (strip durations, `/tmp/…` paths, `0x…` addresses, pytest timing lines), `budget.py` (`SPECFORGE_MAX_USD`).
   Files: plus `tests/test_llm_cache.py` (record→replay hit; replay miss raises `CacheMiss`; key stable across dict ordering and timing noise; replay mode works with all provider keys unset; cache files contain no `sk-`/`key` values).
-  Acceptance: `make test` passes. `make llm-smoke` (live, skipped without a key) records one entry and replays it with the network disabled.
+  Acceptance: `make test` passes. `make llm-smoke` (live, skipped without a key) first runs `bash scripts/openrouter_check.sh` (HTTP 200), then records one entry through the client and replays it with the network disabled.
 - **S3.2 [P0] Prompt registry and structured outputs.** `prompts/*.md` (front-matter `id`, `version`), Jinja rendering, JSON extraction plus Pydantic validation with 2 bounded re-asks (each re-ask is cached too).
   Acceptance: unit tests with a fake backend cover malformed JSON → re-ask → success, and failure after 2 re-asks.
 - **S3.3 [P0] Ideation, dedup and novelty.** `stages/ideate.py` (input: opportunity map plus the taxonomy; asks for at least 3 candidates per category with fingerprints), `dedup.py` (deterministic: collision on `(target_symbol, observable_effect)` or `(category, target_symbol)` means reject), `novelty.py` (grep the base commit and `upstream_main_commit` across `src/`, `docs/`, `examples/`, `CHANGES.rst` for each proposed name and param; LLM verdict over grep context; cited lines must exist).
@@ -392,6 +400,8 @@ Phase 4 exit gate (**SUBMITTABLE**): five pipeline tasks P0-green, replay demo d
 - **S6.1 [P0]** Run the §7 submission checklist and paste the evidence of each item into HANDOFF.
 - **S6.2 [P0]** Final `scripts/judge_repro.sh` on a clean clone and a `make docker-clean`. Regenerate `requirements.lock` only if deps changed, and re-run if so.
 - **S6.3 [P0]** Dry-run the demo script with timings and record it (human). Create a local tag `tasks-click-8.5.1` (a human pushes).
+- **S6.4 [P0] Submission deck.** Write `docs/SUBMISSION_DECK.md` with slide-by-slide content for the 11-slide idea-submission template (reference Part 2), rewritten for **Track 1**. Remove the Track 2 text (synthetic images, multimodal). Slide 1: team, leader, problem statement. Slides 5/7: the architecture and flow diagram (reuse the TECHNICAL.md mermaid). Slide 6: CLI plus static `evidence/REPORT.md`, no web dashboard (C5). Slide 8: actual tools and models (OpenRouter model ids from the cache, Harbor 0.25.0, Docker, pytest, litellm). Slide 9: real token cost from the report. A human pastes it into the PPT template.
+  Acceptance: `python scripts/check_docs.py` also checks that `docs/SUBMISSION_DECK.md` has sections "Slide 1" to "Slide 11", contains no "synthetic image"/"multimodal" text, and lists every cached model id.
 
 ### Phase 7: Stretch (P2, only after Phase 6 is green)
 - **S7.1 [P2]** Multi-judge ensemble: 2–3 models, majority vote on alignment and novelty.
@@ -439,7 +449,7 @@ Phase 4 exit gate (**SUBMITTABLE**): five pipeline tasks P0-green, replay demo d
 
 Before cutting anything, apply the Phase 4 ordering rule: S5.1 kind 1 (hunk-revert) runs before S4.5 docs.
 
-**Never cut:** nop/oracle×3 matrix, `grading_details` p2p check, no-network run, replay `make demo`, evidence report, README, TECHNICAL.md, DEMO_SCRIPT.md, HANDOFF discipline.
+**Never cut:** nop/oracle×3 matrix, `grading_details` p2p check, no-network run, replay `make demo`, evidence report, README, TECHNICAL.md, DEMO_SCRIPT.md, submission deck (S6.4), HANDOFF discipline.
 
 **Plan B (if S3.6 has not converged by about hour 17):** give the implementer more context (whole touched modules) and raise iterations to 8. If it still fails, restrict ideation to candidates whose estimated patch is at most 60 lines and in at most 2 files. Log the restriction in TECHNICAL.md under limitations. Never hand-write task solutions for `tasks/`.
 
@@ -474,6 +484,9 @@ Before cutting anything, apply the Phase 4 ordering rule: S5.1 kind 1 (hunk-reve
 | 3. Validation evidence: logs, metrics, failure cases, documented manual fixes, mutation testing | `evidence/REPORT.md`, `evidence/validation/*.json`, `evidence/logs/**`, `evidence/failures/**`, `evidence/manual_fixes.jsonl` | report sections present; manual fixes listed (target none) |
 | 4. Technical explanation: design decisions, assumptions, reused components, model choices, variation strategy; all tools and models declared | `docs/TECHNICAL.md`, `docs/harbor-notes.md` | check_docs: every cached model id and every tool declared |
 | 5. Walkthrough demo video | `docs/DEMO_SCRIPT.md` plus the recorded video (link in README) | dry-run timed |
+| Submission page: filled template deck (not in the PDF) | `docs/SUBMISSION_DECK.md` → PPT (human) | check_docs (S6.4) |
+| Submission page: one of the three compulsory repos | `pallets/click`, stated in README and TECHNICAL.md | check_docs |
+| "Harbor CLI 0.25.x available on PATH" | README: `source .venv/bin/activate`; `make check-env` reports `command -v harbor` | check-env |
 | Out of scope: no bug-fix tasks | category ∈ taxonomy; spec lint bans "fix", "bug" or "regression" framing; reviewer read of 5 instructions | static check |
 | Out of scope: no modified starting repo | Dockerfile fetches the exact sha; no COPY into /app; `git status --porcelain` empty in image | static and gauntlet |
 | All existing tests pass at the start commit | baseline 3/3 and the nop p2p_failed = 0 | gauntlet |

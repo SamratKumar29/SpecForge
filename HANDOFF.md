@@ -11,14 +11,15 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.3 (Harbor smoke task: nop 0.0, oracle 1.0) |
+| Last completed step | S0.3 (Harbor smoke task: nop 0.0, oracle 1.0); then S-0.6 reference reconciliation (plan-only) |
 | Exact next step | **S0.4: Clone click and pin the base commit** (plan.md §3, Phase 0) |
-| Last green commit | `S0.3: harbor smoke task` |
+| Last green commit | `S-0.6: reference reconciliation` |
 | Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
+| LLM provider (verified) | OpenRouter, `inclusionai/ling-3.0-flash` HTTP 200 (S-0.6). Env names per plan A14 |
 | Manual fixes to date | 0 |
-| Open blockers | none. Note: `docs/submission_template/` and `docs/google_doc_notes.md` were not present at 2026-11-30 (needed by S0.2) |
-| Target dates | P0 MVP within about 3.5 working days; submission page ending date `06/12/2026 11:55 PM IST` (read as Dec 6, unconfirmed) is slack only |
+| Open blockers | none. **Human action:** rename the two vars in your local `.env` (see Entry 5) |
+| Target dates | **Hard deadline Dec 6, 2026, 23:55 IST** (confirmed). MVP (Phase 4) by end of Dec 3; Phase 5 Dec 4; Phase 6 + video + deck Dec 5; submit by Dec 6 noon IST (plan.md §3 calendar) |
 
 ### Step status
 | Step | Status | Entry |
@@ -32,7 +33,7 @@
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
 | S5.1–S5.4 | todo | |
-| S6.1–S6.3 | todo | |
+| S6.1–S6.4 | todo | |
 | S7.x (P2) | todo | |
 
 Statuses: `todo` · `in-progress` · `done` (acceptance pasted) · `partial` · `blocked`. Split rows per step as work starts.
@@ -307,3 +308,63 @@ smoke verifier: reward=1.0
 - Two smoke images remain locally (`harbor_smoke__*__env-main`); kept as input for the S1.4 `docker-clean` before/after check.
 - `docs/submission_template/` and `docs/google_doc_notes.md` still missing; `docs/` reference files remain untracked.
 **Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check.
+
+### Entry 5: S-0.6 Reference reconciliation. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done (plan, docs and config only; no pipeline step)
+**What was done:**
+- Checked everything built so far (S0.1–S0.3) against `docs/innodata_hackathon_reference.md` and the submission-page screenshot. Result: nothing built conflicts with the sources. The gaps below are recorded in the plan.
+  - Harbor pin: the PDF's `pip install "harbor==0.25.*"` resolves to our `harbor==0.25.0`, the only 0.25.x release.
+  - The smoke fixture is hand-built and labelled (C1); submitted tasks will come from the pipeline.
+  - Shared verifier (A6) and `[metadata] base_commit` (A7/C10) do not contradict the PDF.
+  - Gap: the PDF wants "Harbor CLI 0.25.x available on PATH", but ours lives in `.venv/bin`. Added to S2.8 and the §7.2 checklist (README activation step, check-env reports `command -v harbor`).
+  - Gap: the submission page's "template" is the idea-submission slide deck, which is a deliverable. Added **S6.4 Submission deck** (P0, never cut).
+- Fetched the organiser Google Doc. The correct id has a lowercase `l` (`...AWSml7...`). Its text is the same as the PDF, so A7/A8 are **confirmed** and §1.5 Q2/Q3/Q8 are closed. Fixed the id in the reference file.
+- Deadline: the screenshot countdown (`06d:00h:20m` on Nov 30) confirms **Dec 6, 2026, 23:55 IST** as the hard deadline. Added a calendar to plan §3 and risk R13.
+- Three repos: we use only `pallets/click`. Nothing is needed for zod or jsoncpp beyond the existing P2 rule (C6). README/TECHNICAL must state the repo choice (§1.5 Q10).
+- `.env.example` and the OpenRouter check script (details below).
+**Files changed:**
+- plan.md (modified): source-of-truth and deadline header; A14 (OpenRouter env); §1.5 Q1/Q2/Q3/Q5/Q8 resolved, Q9/Q10 added; R12/R13; §3 calendar; S2.8 PATH; S3.1 backend and `llm-smoke`; S6.4; §5 never-cut; §7.2 rows; §2.1 layout
+- .env.example (modified): namespaced variables, API-root base URL, `replay` default, trailing newline
+- scripts/openrouter_check.sh (moved from `tests/`, modified): reads `SPECFORGE_LLM_MODEL` and `SPECFORGE_LLM_BASE_URL`, prints the HTTP status, 60 s timeout
+- docs/harbor-notes.md (modified): reconciliation section updated
+- docs/innodata_hackathon_reference.md (added to git; modified): Google Doc id corrected, deadline confirmed, Part 4 note 4 updated
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ curl -sS https://openrouter.ai/api/v1/models | <filter>     (public list, no key)
+models listed: 469
+inclusionai/ling-3.0-flash -> FOUND prompt 0.000000021 completion 0.000000063 ctx 262144 (response_format, temperature, seed: True True True)
+openrouter/free -> FOUND 0 0 200000
+$ bash scripts/openrouter_check.sh inclusionai/ling-3.0-flash
+HTTP 200 | returned model: inclusionai/ling-3.0-flash | provider: Ant Digital | usage: 21 in, 59 out, cost 4.158e-06
+$ bash scripts/openrouter_check.sh openrouter/free
+HTTP 200 | returned model: nvidia/nemotron-3-ultra-550b-a55b:free | provider: Nvidia | usage: 17 in, 32 out, cost 0
+$ SPECFORGE_LLM_MODEL=inclusionai/ling-3.0-flash bash scripts/openrouter_check.sh
+"model":"inclusionai/ling-3.0-flash"
+HTTP 200
+$ curl .../document/d/<id>/export?format=txt
+1dk_C057AJFQsL5UzmNZ1YoQB7AWSmI7go0NUrX-UrCM -> HTTP 404
+1dk_C057AJFQsL5UzmNZ1YoQB7AWSml7go0NUrX-UrCM -> HTTP 200, 6761 bytes, "Innodata AI Hackathon Participant Guide & Technical Specifications ..."
+$ .venv/bin/pip index versions harbor
+Available versions: 0.27.0, 0.26.0, 0.25.0, 0.24.0, ...
+$ make test
+2 passed in 0.02s
+```
+**Acceptance check:** n/a (plan-only step). Unit tests are still green (above).
+**Deviations from plan / amendments:**
+- Amendment: plan.md updated as listed under "Files changed". Reason: new source material (reference file, Google Doc, screenshot, OpenRouter key). No completed step was invalidated.
+- `.env.example` problems fixed:
+  1. `BASE_URL` held the full `/chat/completions` endpoint. OpenAI-compatible clients and litellm expect the API root and append the path themselves. Changed to `https://openrouter.ai/api/v1`; the script also accepts the old form.
+  2. Generic `MODEL`/`BASE_URL` names could be picked up by other tools (Harbor `--env-file`, agents, litellm). Renamed to `SPECFORGE_LLM_MODEL`/`SPECFORGE_LLM_BASE_URL`.
+  3. `SPECFORGE_LLM_MODE=live` never writes the cache, so `make demo` could not replay. The example now defaults to `replay`; use `record` locally while generating.
+  4. The script previously ignored `.env`'s `MODEL` and `BASE_URL` (the CLI default `openrouter/free` overwrote them).
+- The script moved from `tests/` to `scripts/`: pytest does not collect `.sh` files, and the script's own usage line says `scripts/`.
+**PDF conflicts or new Harbor facts discovered:**
+- none new. The Google Doc = the PDF. The deadline is now confirmed (§1.5 Q1).
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- **Human action:** in your local `.env` (not tracked), rename `MODEL` → `SPECFORGE_LLM_MODEL` and `BASE_URL` → `SPECFORGE_LLM_BASE_URL=https://openrouter.ai/api/v1`, and set `SPECFORGE_LLM_MODE=record` for development. Until then the script falls back to `openrouter/free` when called without an argument.
+- §1.5 Q9 (exact submission form fields) needs a human look at the form before S6.4.
+- The PDF itself stays untracked (as before); its transcription is now committed.
+**Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check. Then S0.5 (baseline). Calendar target: Phase 0–1 done by end of Dec 1.

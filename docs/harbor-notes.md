@@ -82,11 +82,14 @@ $ harbor run -p fixtures/harbor_smoke -a oracle -k 1 -o runs/smoke/oracle --no-d
 
 ## Submission template / Google Doc reconciliation (§1.5 Q8)
 
+Updated 2026-11-30 (S-0.6). Sources are transcribed in `docs/innodata_hackathon_reference.md`.
+
 | Item | Status | Detail |
 |---|---|---|
-| `docs/submission_template/` | **source missing** | not present at 2026-11-30 (S0.2) |
-| `docs/google_doc_notes.md` | **source missing** | not present at 2026-11-30 (S0.2) |
-| A7 (task.toml fields) | **source missing**, default kept | `[metadata] base_commit` etc. Harbor 0.25.0 ignores unknown top-level keys and lints them (C10) |
-| A8 (F2P/P2P format) | **source missing**, default kept | sorted JSON arrays of pytest node IDs |
+| Downloadable template | found: the 11-slide idea-submission deck (reference Part 2) | no task-format details; becomes submission artefact S6.4 |
+| Google Doc | fetched via `.../document/d/1dk_C057AJFQsL5UzmNZ1YoQB7AWSml7go0NUrX-UrCM/export?format=txt` (HTTP 200, 6761 bytes) | same text as the PDF (reference Part 1). The `AWSmI7` spelling returns HTTP 404 |
+| A7 (task.toml fields) | **confirmed** | sources only require `base_commit` (40 hex) plus "repository details, base commit hash, and licensing". Kept under `[metadata]` (C10) |
+| A8 (F2P/P2P format) | **confirmed** | sources only say "SWE-bench-style"; sorted JSON arrays of pytest node IDs |
+| `pip install "harbor==0.25.*"` | **confirmed equal to our pin** | `pip index versions harbor`: 0.25.0 is the only 0.25.x release (also 0.24.0, 0.26.0, 0.27.0) |
 
 `docs/innodata_hackathon_reference.md` Part 3 notes the slide-deck template is the "downloadable template"; it has no task.toml or F2P/P2P field details.

@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 1: One hand-built golden task (Phase 0 exit gate met) |
-| Last completed step | S1.2 (golden feature by hand) |
-| Exact next step | **S1.3: Assemble the golden package** (plan.md §3, Phase 1) |
-| Last green commit | `S1.2: hand-built golden feature (Path extensions)` |
+| Last completed step | S1.3 (golden package: nop 0.0 with p2p_failed 0, oracle 1.0 ×3) |
+| Exact next step | **S1.4: Record learnings and `make docker-clean`** (plan.md §3, Phase 1) |
+| Last green commit | `S1.3: golden task package, nop/oracle matrix green` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -34,7 +34,8 @@
 | S0.5 | done | Entry 8 |
 | S1.1 | done | Entry 9 |
 | S1.2 | done | Entry 10 |
-| S1.3–S1.4 | todo | |
+| S1.3 | done | Entry 11 |
+| S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
@@ -634,3 +635,75 @@ FAILED tests/test_sf_path_extensions.py::test_default_disables_check
 **Open issues:**
 - `work/golden` worktree stays for S1.3/S2.4 (gitignored).
 **Exact next step:** S1.3: Assemble the golden package. Render `task.toml` (A7 metadata, shared verifier, timeouts), `environment/Dockerfile`, `solution/solve.sh`, `tests/test.sh` and copy the harness; build `pass_to_pass.json` from 3 baseline runs (passed only) and `fail_to_pass.json`; then the PDF nop and oracle×3 commands.
+
+### Entry 11: S1.3 Assemble the golden package. 2026-11-30 19:15 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- `scripts/baseline.sh` now runs the 3 baseline runs with the outcome plugin (`outcomes{1,2,3}.json`) and writes `work/baseline/<sha>/p2p.json` = tests `passed` in every run (xfail/skips excluded).
+- `fixtures/golden_task/task.toml` (hand-written): `schema_version = "1.4"`; `[metadata]` repo, repo_url, base_tag, base_commit, license, category, subsystem, generator = "hand-built"; `[verifier] environment_mode = "shared"`, `timeout_sec = 600`; `[agent] timeout_sec = 1800`; `[environment] build_timeout_sec = 900`, `workdir = "/app"`.
+- `scripts/assemble_golden.py` (temporary, replaced by the S2.4 packager) renders `environment/Dockerfile` (same template as the baseline, byte-identical), `solution/solve.sh`, `tests/test.sh`, copies `tests/harness/{outcome_plugin,compute_reward}.py`, writes `fail_to_pass.json` (pytest `--collect-only` in the base image) and `pass_to_pass.json` (from `p2p.json`), and fails on empty F2P or F2P/P2P overlap.
+- Ran the PDF nop command and the oracle command 3 times (separate `-o` dirs, C4), sequentially.
+**Files changed:**
+- scripts/baseline.sh (modified): outcome plugin + `p2p.json`
+- scripts/assemble_golden.py (created)
+- fixtures/golden_task/task.toml (created, hand-written)
+- fixtures/golden_task/{environment/Dockerfile, solution/solve.sh, tests/test.sh, tests/harness/*.py, tests/fail_to_pass.json, tests/pass_to_pass.json} (created by `scripts/assemble_golden.py`)
+- docs/harbor-notes.md (modified): "Golden task (S1.3)" notes
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ bash scripts/baseline.sh
+run 1: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 10.37s
+run 2: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 10.82s
+run 3: exit=0 | 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 10.83s
+p2p: 2434 stable passed (per run: [2434, 2434, 2434]) -> work/baseline/cf19179e8e2fd54c601378cec9e0d21bb12b6fb1/p2p.json
+EXIT=0
+$ .venv/bin/python scripts/assemble_golden.py
+golden task assembled: 13 F2P, 2434 P2P
+$ diff fixtures/golden_task/environment/Dockerfile work/baseline/<sha>/Dockerfile && echo same
+Dockerfile == baseline Dockerfile
+$ .venv/bin/harbor lint --ignore shared-verifier fixtures/golden_task ; echo LINT_EXIT=$?
+LINT_EXIT=0
+$ docker ps -a | grep -c golden ; docker images | grep golden      (after the 4 runs)
+0
+golden_task__dodv7xy__env-main  golden_task__wyajgqz__env-main  golden_task__epo5fqz__env-main  golden_task__nik9qts__env-main
+```
+**Acceptance check:** PDF nop command → 0.0 with `p2p_failed == 0`; PDF oracle command ×3 → 1.0. PASSED
+```text
+$ .venv/bin/harbor run -p fixtures/golden_task -a nop -k 1 -o runs/golden/nop --no-delete -y
+│ 0.0    │     1 │
+Total runtime: 28s
+Results written to runs/golden/nop/2026-11-30__19-09-33/result.json
+RUN_EXIT=0
+trial: runs/golden/nop/2026-11-30__19-09-33/golden_task__niK9QtS/
+verifier: grading_details.json  outcomes.json  pytest.log  reward.txt  test-stdout.txt
+reward = {'reward': 0.0} | mode = shared | exception = None
+== 13 failed, 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 10.74s ===
+reward=0.0 f2p=0/13 p2p_failed=0/2434
+{'f2p_failed': 13, 'f2p_passed': 0, 'f2p_total': 13, 'p2p_failed': 0, 'p2p_passed': 2434, 'p2p_total': 2434, 'reward': 0.0}
+
+$ for i in 1 2 3; do .venv/bin/harbor run -p fixtures/golden_task -a oracle -k 1 -o runs/golden/oracle_$i --no-delete -y; done
+== oracle_1  │ 1.0 │ 1 │  Total runtime: 28s  Results written to runs/golden/oracle_1/2026-11-30__19-10-29/result.json  RUN_EXIT=0
+== oracle_2  │ 1.0 │ 1 │  Total runtime: 27s  Results written to runs/golden/oracle_2/2026-11-30__19-11-06/result.json  RUN_EXIT=0
+== oracle_3  │ 1.0 │ 1 │  Total runtime: 33s  Results written to runs/golden/oracle_3/2026-11-30__19-11-42/result.json  RUN_EXIT=0
+== runs/golden/oracle_1/2026-11-30__19-10-29/golden_task__Dodv7xy/
+reward = {'reward': 1.0} | mode = shared | exception = None | f2p 13 / 13 | p2p_failed 0
+======== 2447 passed, 24 skipped, 31000 deselected, 1 xfailed in 9.94s =========
+== runs/golden/oracle_2/2026-11-30__19-11-06/golden_task__Epo5FQZ/
+reward = {'reward': 1.0} | mode = shared | exception = None | f2p 13 / 13 | p2p_failed 0
+======== 2447 passed, 24 skipped, 31000 deselected, 1 xfailed in 9.59s =========
+== runs/golden/oracle_3/2026-11-30__19-11-42/golden_task__wYajGQz/
+reward = {'reward': 1.0} | mode = shared | exception = None | f2p 13 / 13 | p2p_failed 0
+======== 2447 passed, 24 skipped, 31000 deselected, 1 xfailed in 11.77s ========
+```
+**Deviations from plan / amendments:**
+- `[environment] network_mode` is not set (A5 says "if 0.25.0 supports it"). It exists but goes through an egress-control sidecar with a kernel-support check; not probed yet. No-network evidence stays with the `--network none` sandbox runs (S1.2 checks, S2.6 gauntlet).
+- `scripts/assemble_golden.py` is an extra temporary script (the plan assembles by hand); it makes the derived files reproducible until S2.4. `pass_to_pass.json` is 2436 generated lines and not counted toward the ~300-line guideline.
+**PDF conflicts or new Harbor facts discovered:**
+- none with the PDF. Shared mode confirmed on a real click task: the verifier sees the oracle's patch (`verifier_environment_mode = shared`).
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- 4 `golden_task__*__env-main` images and 2 smoke images remain; they are the before-state for S1.4 `make docker-clean`.
+- `network_mode = "no-network"` probe still open (see harbor-notes "Golden task (S1.3)").
+**Exact next step:** S1.4: Record learnings. Implement `make docker-clean` from the H6 facts (remove containers with the `com.docker.compose.project` label of Harbor trials and the `<trial>__env-main` images), show `docker ps -a` / `docker images` before and after, and finish the harbor-notes learnings (optionally probe `network_mode = "no-network"` on a scratch copy).

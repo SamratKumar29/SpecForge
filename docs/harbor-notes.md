@@ -113,3 +113,9 @@ Updated 2026-11-30 (S-0.6). Sources are transcribed in `docs/innodata_hackathon_
 ### Harness (S1.1)
 - A collection error in one module makes pytest abort the whole session (no tests run). `test.sh` therefore passes `--continue-on-collection-errors`, so under nop a feature module that fails to import still leaves the P2P results intact (C3). Found by `tests/test_harness.py`.
 - The outcome plugin under click's `filterwarnings = error` and pytest 9.0.2 in the base image: `2434 passed, 24 skipped, 31000 deselected, 1 xfailed`, outcomes file has 2459 entries (`passed` 2434, `skipped` 24, `xfailed` 1), `git status --porcelain` stays empty (`-p no:cacheprovider`).
+
+### Golden task (S1.3)
+- `harbor lint --ignore shared-verifier fixtures/golden_task` exits 0 (`[environment] workdir = "/app"`, metadata under `[metadata]`).
+- Each PDF run takes about 27–33 s end to end (Harbor rebuilds `<trial>__env-main` per trial from `environment/Dockerfile`, but Docker's layer cache makes it quick once `specforge/click-base` has been built from the same Dockerfile). Build still needs network (git fetch, pip).
+- Verifier files on the host: `<trial>/verifier/{reward.txt, grading_details.json, outcomes.json, pytest.log, test-stdout.txt}`.
+- `network_mode = "no-network"` is **not** set yet: in 0.25.0 it goes through an egress-control sidecar (`docker.py:206-217`, `:1447-1472`, `docker-compose-egress-control.yaml`) that depends on kernel support. To be probed before relying on it (S1.4/S2.6); the gauntlet's `--network none` sandbox run covers the no-network evidence meanwhile.

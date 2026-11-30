@@ -36,8 +36,23 @@ echo "git status --porcelain: clean"
 
 for i in $(seq 1 "$RUNS"); do
   rc=0
-  docker run --rm --network none "$IMAGE" python -m pytest -p no:cacheprovider -q -rfE \
+  rm -f "$OUT/outcomes$i.json"
+  docker run --rm --network none \
+    -v "$PWD/src/specforge/harness:/harness:ro" -v "$PWD/$OUT:/out" \
+    -e PYTHONPATH=/harness -e SF_OUTCOMES="/out/outcomes$i.json" \
+    "$IMAGE" python -m pytest -p no:cacheprovider -p outcome_plugin -q -rfE \
     > "$OUT/run$i.log" 2>&1 || rc=$?
   echo "run $i: exit=$rc | $(tail -n 1 "$OUT/run$i.log")"
   [ "$rc" -eq 0 ] || { echo "baseline run $i failed, see $OUT/run$i.log" >&2; exit 1; }
 done
+
+# P2P = tests that passed in every run (xfail, skips and flaky tests excluded).
+"$PY" - "$OUT" "$RUNS" <<'EOF'
+import json, sys
+out, runs = sys.argv[1], int(sys.argv[2])
+sets = [{k for k, v in json.load(open(f"{out}/outcomes{i}.json")).items() if v == "passed"}
+        for i in range(1, runs + 1)]
+p2p = sorted(set.intersection(*sets))
+open(f"{out}/p2p.json", "w").write(json.dumps(p2p, indent=2) + "\n")
+print(f"p2p: {len(p2p)} stable passed (per run: {[len(s) for s in sets]}) -> {out}/p2p.json")
+EOF

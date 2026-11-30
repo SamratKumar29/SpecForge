@@ -1,0 +1,15 @@
+[
+  "tests/test_sf_path_extensions.py::test_allowed_extension_is_accepted",
+  "tests/test_sf_path_extensions.py::test_comparison_is_case_insensitive[CONFIG.JSON]",
+  "tests/test_sf_path_extensions.py::test_comparison_is_case_insensitive[config.Json]",
+  "tests/test_sf_path_extensions.py::test_convert_raises_bad_parameter",
+  "tests/test_sf_path_extensions.py::test_dash_is_not_checked",
+  "tests/test_sf_path_extensions.py::test_default_disables_check",
+  "tests/test_sf_path_extensions.py::test_disallowed_extension_is_usage_error",
+  "tests/test_sf_path_extensions.py::test_existing_directory_is_not_checked",
+  "tests/test_sf_path_extensions.py::test_extensions_are_normalised",
+  "tests/test_sf_path_extensions.py::test_message_uses_file_name_for_files_only",
+  "tests/test_sf_path_extensions.py::test_missing_path_is_checked[False]",
+  "tests/test_sf_path_extensions.py::test_missing_path_is_checked[True]",
+  "tests/test_sf_path_extensions.py::test_multi_part_extension"
+]

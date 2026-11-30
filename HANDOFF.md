@@ -4,21 +4,24 @@
 > 1. Read this file (state board and the last 2 entries) and `plan.md` before doing anything.
 > 2. Start with the step listed under **Exact next step**. You may do up to 3 adjacent steps per session, each with its own passing acceptance check, HANDOFF entry and commit. Stop at the first failure.
 > 3. Mark a step `done` only after its acceptance check ran in your session and passed. Paste the real output. Never invent output, hashes or rewards.
-> 4. Append a new entry at the bottom using the template, update the state board, and commit locally (`S<x>.<y>: …`). Do not push.
+> 4. Append a new entry at the bottom using the template, update the state board, and commit locally (`S<x>.<y>: …`). Do not push (the human pushes).
+> 5. The repo is **public**. Never stage `.env`, and never print or commit key values. Before each commit, `git diff --cached | grep -cF "$OPENROUTER_API_KEY"` must print 0.
+> 6. Read the reference material in `docs/innodata_hackathon_reference.md` (and the PDF in `docs/`) when a step touches deliverables.
 
 ## State board
 
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.3 (Harbor smoke task: nop 0.0, oracle 1.0); then S-0.6 reference reconciliation (plan-only) |
+| Last completed step | S0.3 (Harbor smoke task); then S-0.6 and S-0.7 (plan-only reconciliation) |
 | Exact next step | **S0.4: Clone click and pin the base commit** (plan.md §3, Phase 0) |
-| Last green commit | `S-0.6: reference reconciliation` |
+| Last green commit | `S-0.7: submission form reconciliation` |
+| Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
-| LLM provider (verified) | OpenRouter, `inclusionai/ling-3.0-flash` HTTP 200 (S-0.6). Env names per plan A14 |
+| LLM provider (verified) | OpenRouter, `inclusionai/ling-3.0-flash` HTTP 200 using the renamed `.env` vars (S-0.7). `SPECFORGE_LLM_MODE=record` locally |
 | Manual fixes to date | 0 |
-| Open blockers | none. **Human action:** rename the two vars in your local `.env` (see Entry 5) |
+| Open blockers | none |
 | Target dates | **Hard deadline Dec 6, 2026, 23:55 IST** (confirmed). MVP (Phase 4) by end of Dec 3; Phase 5 Dec 4; Phase 6 + video + deck Dec 5; submit by Dec 6 noon IST (plan.md §3 calendar) |
 
 ### Step status
@@ -367,4 +370,41 @@ $ make test
 - **Human action:** in your local `.env` (not tracked), rename `MODEL` → `SPECFORGE_LLM_MODEL` and `BASE_URL` → `SPECFORGE_LLM_BASE_URL=https://openrouter.ai/api/v1`, and set `SPECFORGE_LLM_MODE=record` for development. Until then the script falls back to `openrouter/free` when called without an argument.
 - §1.5 Q9 (exact submission form fields) needs a human look at the form before S6.4.
 - The PDF itself stays untracked (as before); its transcription is now committed.
+**Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check. Then S0.5 (baseline). Calendar target: Phase 0–1 done by end of Dec 1.
+
+### Entry 6: S-0.7 Submission form reconciliation. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done (plan-only; no pipeline step)
+**What was done:**
+- Read the full submission-form screenshot. All fields are required: Challenges (dropdown), Prototype Brief, Technology Stack being used (max 1024 chars), GitHub Public Repository Link (`https://` required), Demo Video Link, solution deck upload (**PDF only, max 5 MB**). Recorded in plan §1.5 Q9 and §7.2. Extended S6.3 (shareable video link) and S6.4 (deck PDF ≤ 5 MB plus `docs/SUBMISSION_FORM.md` with the form texts, checked by `check_docs.py`).
+- Verified the pushed repo: public, remote default branch `master`, and the API key is in zero commits. The human's `.env` now uses the A14 names and the key check passes without arguments.
+- Added public-repo secret hygiene to plan §6 and HANDOFF rules 4–6.
+**Files changed:**
+- plan.md (modified): §1.5 Q9 resolved, S6.3, S6.4, §6 public-repo rule, §7.2 form rows
+- HANDOFF.md (modified): rules 4–6, state board, this entry
+**Commands run and real results:**
+```text
+$ git status -sb ; git ls-remote --symref origin HEAD
+## master...origin/master
+ref: refs/heads/master  HEAD
+05552ca7b01bb7768499549c823530f4c18bf80c        HEAD
+$ curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/SamratKumar29/SpecForge
+200
+$ git log -p --all | grep -cF "$key"        (key read from .env, never printed)
+0
+$ git ls-files | grep -iE '\.env$|\.pdf$'
+docs/Innodata AI Hackathon - Participant Submission Process and Guidelines.pdf   (.env not tracked)
+$ bash scripts/openrouter_check.sh          (no args; .env defaults)
+model=inclusionai/ling-3.0-flash
+HTTP 200
+```
+**Acceptance check:** n/a (plan-only).
+**Deviations from plan / amendments:**
+- Amendment: plan §1.5 Q9, S6.3, S6.4, §6 and §7.2 updated for the form fields and the public repo. Reason: new source (form screenshot) and the human pushing to a public GitHub repo.
+**PDF conflicts or new Harbor facts discovered:**
+- none. The form adds two limits that are not in the PDF: Technology Stack ≤ 1024 chars, deck PDF ≤ 5 MB.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- The human commit `05552ca` ("phase 2") only added the guide PDF; that PDF is now tracked (previous entries said untracked).
+- Commits carry the author email of the local git config, now publicly visible. Optional: set `git config user.email` to a GitHub noreply address for future commits. Do not rewrite history.
 **Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check. Then S0.5 (baseline). Calendar target: Phase 0–1 done by end of Dec 1.

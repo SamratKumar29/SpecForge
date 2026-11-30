@@ -65,7 +65,7 @@ Build order: environment, then one hand-built golden task through the full matri
 6. Is there a required length or format for the demo video? [5–7 minutes, screen recording.]
 7. Is it acceptable to include docs/CHANGES.rst edits in the reference patch? [Yes. Allowed paths: `src/click/**`, `docs/**`, `CHANGES.rst`.]
 8. ~~Submission template and Google Doc?~~ **Resolved 2026-11-30:** both are transcribed in `docs/innodata_hackathon_reference.md` (no separate `docs/submission_template/` or `docs/google_doc_notes.md`). The downloadable "template" is the 11-slide **idea-submission deck** (Part 2). It has no task-format details, but it is a submission artefact, so new step S6.4 fills it in for Track 1. The Google Doc (correct id `1dk_C057AJFQsL5UzmNZ1YoQB7AWSml7go0NUrX-UrCM`, lowercase `l` in `AWSml7`) matches the PDF. A7/A8 confirmed.
-9. Does the submission form need more than the repo link and deck (for example a video URL or a repo URL field)? [Assume: public repo URL + video link + filled deck. A human checks the form before S6.4.]
+9. ~~Submission form fields?~~ **Resolved 2026-11-30 (full form screenshot).** All fields are required: **Challenges** (dropdown; choose the Track 1 / Coding Task Factory option), **Prototype Brief** (text), **Technology Stack being used** (text, **max 1024 chars**), **GitHub Public Repository Link** (must start with `https://`; ours is `https://github.com/SamratKumar29/SpecForge`, public, default branch `master`), **Demo Video Link** (URL), **Upload your solution deck** (**PDF only, max 5 MB**). S6.3 and S6.4 produce all of them.
 10. The submission page lists three compulsory repos (`pallets/click`, `colinhacks/zod`, `open-source-parsers/jsoncpp`). **Resolved:** we use exactly one, `pallets/click` (allowed). Nothing is needed for zod or jsoncpp. The P2 adapter (S7.3, C6) may target only those two. README and TECHNICAL.md must state "Repository: https://github.com/pallets/click (one of the three compulsory repos)".
 
 ### 1.6 Harbor facts that MUST be verified against 0.25.0 (S0.2 records them in `docs/harbor-notes.md`)
@@ -399,9 +399,13 @@ Phase 4 exit gate (**SUBMITTABLE**): five pipeline tasks P0-green, replay demo d
 ### Phase 6: Final hardening and submission (P0, 2 h)
 - **S6.1 [P0]** Run the §7 submission checklist and paste the evidence of each item into HANDOFF.
 - **S6.2 [P0]** Final `scripts/judge_repro.sh` on a clean clone and a `make docker-clean`. Regenerate `requirements.lock` only if deps changed, and re-run if so.
-- **S6.3 [P0]** Dry-run the demo script with timings and record it (human). Create a local tag `tasks-click-8.5.1` (a human pushes).
-- **S6.4 [P0] Submission deck.** Write `docs/SUBMISSION_DECK.md` with slide-by-slide content for the 11-slide idea-submission template (reference Part 2), rewritten for **Track 1**. Remove the Track 2 text (synthetic images, multimodal). Slide 1: team, leader, problem statement. Slides 5/7: the architecture and flow diagram (reuse the TECHNICAL.md mermaid). Slide 6: CLI plus static `evidence/REPORT.md`, no web dashboard (C5). Slide 8: actual tools and models (OpenRouter model ids from the cache, Harbor 0.25.0, Docker, pytest, litellm). Slide 9: real token cost from the report. A human pastes it into the PPT template.
-  Acceptance: `python scripts/check_docs.py` also checks that `docs/SUBMISSION_DECK.md` has sections "Slide 1" to "Slide 11", contains no "synthetic image"/"multimodal" text, and lists every cached model id.
+- **S6.3 [P0]** Dry-run the demo script with timings and record it (human). Upload it to a link judges can open without signing in (YouTube unlisted, or Google Drive with "anyone with the link"), and put the link in README and `docs/SUBMISSION_FORM.md`. Create a local tag `tasks-click-8.5.1` (a human pushes).
+- **S6.4 [P0] Submission deck and form text.** Write `docs/SUBMISSION_DECK.md` with slide-by-slide content for the 11-slide idea-submission template (reference Part 2), rewritten for **Track 1**. Remove the Track 2 text (synthetic images, multimodal). Slide 1: team, leader, problem statement. Slides 5/7: the architecture and flow diagram (reuse the TECHNICAL.md mermaid). Slide 6: CLI plus static `evidence/REPORT.md`, no web dashboard (C5). Slide 8: actual tools and models (OpenRouter model ids from the cache, Harbor 0.25.0, Docker, pytest, litellm). Slide 9: real token cost from the report. A human pastes it into the PPT template and **exports a PDF of at most 5 MB** (form limit).
+  Also write `docs/SUBMISSION_FORM.md` with one section per form field (§1.5 Q9): Challenge (Track 1), Prototype Brief, Technology Stack (**at most 1024 characters**, plain text), GitHub link, Demo Video Link.
+  Acceptance: `python scripts/check_docs.py` checks that:
+  - `docs/SUBMISSION_DECK.md` has sections "Slide 1" to "Slide 11", contains no "synthetic image"/"multimodal" text, and lists every cached model id
+  - in `docs/SUBMISSION_FORM.md` the Technology Stack section is at most 1024 chars and the GitHub link starts with `https://github.com/`
+  - if a deck PDF is committed at `docs/submission/deck.pdf`, it is at most 5 MB
 
 ### Phase 7: Stretch (P2, only after Phase 6 is green)
 - **S7.1 [P2]** Multi-judge ensemble: 2–3 models, majority vote on alignment and novelty.
@@ -460,6 +464,7 @@ Before cutting anything, apply the Phase 4 ordering rule: S5.1 kind 1 (hunk-reve
 - **Steps per session.** Start with the step named in "Exact next step". You may continue with **up to 3 adjacent steps** in total in one session. Each step's acceptance check must run and pass before you start the next, and each step gets **its own** HANDOFF entry and its own commit. Stop at the first failed or blocked check. If a step is too big, split it into `S<x>.<y>a/b` and record a plan amendment.
 - **Done means verified.** Mark a step `done` only after its acceptance check ran in this session and passed, with real output pasted (trim to the relevant lines, never invent any). Otherwise mark it `blocked` or `partial`.
 - **After each step:** append an entry using the template in `HANDOFF.md`, update the state board, and commit locally: `git commit -m "S<x>.<y>: <summary>"`. Never push, force-push or rewrite history without the human.
+- **The repo is public** (`https://github.com/SamratKumar29/SpecForge`). The human pushes. Everything committed becomes public once pushed, so before each commit check that `.env` is not staged and that no key value appears in the staged diff (`git diff --cached | grep -cF "$OPENROUTER_API_KEY"` must print 0; never echo the key).
 - **Plan amendments:** changing `plan.md` requires an "Amendment" line in the HANDOFF entry (what changed and why).
 - **PDF conflicts** found later go in the HANDOFF entry and in §1.4 of this file.
 
@@ -484,7 +489,10 @@ Before cutting anything, apply the Phase 4 ordering rule: S5.1 kind 1 (hunk-reve
 | 3. Validation evidence: logs, metrics, failure cases, documented manual fixes, mutation testing | `evidence/REPORT.md`, `evidence/validation/*.json`, `evidence/logs/**`, `evidence/failures/**`, `evidence/manual_fixes.jsonl` | report sections present; manual fixes listed (target none) |
 | 4. Technical explanation: design decisions, assumptions, reused components, model choices, variation strategy; all tools and models declared | `docs/TECHNICAL.md`, `docs/harbor-notes.md` | check_docs: every cached model id and every tool declared |
 | 5. Walkthrough demo video | `docs/DEMO_SCRIPT.md` plus the recorded video (link in README) | dry-run timed |
-| Submission page: filled template deck (not in the PDF) | `docs/SUBMISSION_DECK.md` → PPT (human) | check_docs (S6.4) |
+| Submission page: filled template deck (not in the PDF) | `docs/SUBMISSION_DECK.md` → PPT → **PDF ≤ 5 MB** (human) | check_docs (S6.4) |
+| Form: Challenges, Prototype Brief, Technology Stack (≤ 1024 chars) | `docs/SUBMISSION_FORM.md` | check_docs (S6.4) |
+| Form: GitHub Public Repository Link | `https://github.com/SamratKumar29/SpecForge` (public, default branch `master`); judges clone it, so `make demo` must work from a fresh clone | S4.6 / S6.2 clean-room |
+| Form: Demo Video Link | link opens without sign-in; also in README | human check (S6.3) |
 | Submission page: one of the three compulsory repos | `pallets/click`, stated in README and TECHNICAL.md | check_docs |
 | "Harbor CLI 0.25.x available on PATH" | README: `source .venv/bin/activate`; `make check-env` reports `command -v harbor` | check-env |
 | Out of scope: no bug-fix tasks | category ∈ taxonomy; spec lint bans "fix", "bug" or "regression" framing; reviewer read of 5 instructions | static check |

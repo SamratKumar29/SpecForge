@@ -2,7 +2,7 @@ PYTHON ?= python3.12
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup test lint check-env lock clean docker-clean
+.PHONY: setup test lint check-env lock clone clean docker-clean
 
 setup:
 	$(PYTHON) -m venv $(VENV)
@@ -25,6 +25,9 @@ check-env:
 
 lock:
 	$(BIN)/pip freeze --exclude-editable > requirements.lock
+
+clone:
+	bash scripts/clone_repo.sh
 
 clean:
 	rm -rf build dist src/*.egg-info .pytest_cache

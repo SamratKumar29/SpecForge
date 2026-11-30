@@ -13,11 +13,11 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S0.3 (Harbor smoke task); then S-0.6 and S-0.7 (plan-only reconciliation) |
-| Exact next step | **S0.4: Clone click and pin the base commit** (plan.md §3, Phase 0) |
-| Last green commit | `S-0.7: submission form reconciliation` |
+| Last completed step | S0.4 (clone click, pin base commit) |
+| Exact next step | **S0.5: Baseline image and suite** (plan.md §3, Phase 0) |
+| Last green commit | `S0.4: clone click and pin base commit` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
-| Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
+| Base commit | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (pinned in `config/click.toml`, S0.4; not yet verified in Docker) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
 | LLM provider (verified) | OpenRouter, `inclusionai/ling-3.0-flash` HTTP 200 using the renamed `.env` vars (S-0.7). `SPECFORGE_LLM_MODE=record` locally |
 | Manual fixes to date | 0 |
@@ -30,7 +30,8 @@
 | S0.1 | done | Entry 2 |
 | S0.2 | done | Entry 3 |
 | S0.3 | done | Entry 4 |
-| S0.4–S0.5 | todo | |
+| S0.4 | done | Entry 7 |
+| S0.5 | todo | |
 | S1.1–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -408,3 +409,46 @@ HTTP 200
 - The human commit `05552ca` ("phase 2") only added the guide PDF; that PDF is now tracked (previous entries said untracked).
 - Commits carry the author email of the local git config, now publicly visible. Optional: set `git config user.email` to a GitHub noreply address for future commits. Do not rewrite history.
 **Exact next step:** S0.4: Clone click and pin the base commit. Write `scripts/clone_repo.sh` (clone to `work/click`, fetch tags and `main`, resolve `8.5.1^{commit}`) and `config/click.toml` (`tag`, 40-hex `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license` from `LICENSE.txt`), then run the plan's `test ... && echo OK` check. Then S0.5 (baseline). Calendar target: Phase 0–1 done by end of Dec 1.
+
+### Entry 7: S0.4 Clone click and pin the base commit. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- `scripts/clone_repo.sh`: clones `pallets/click` to `work/click` (no checkout), fetches tags and `main` into `origin/main`, resolves `TAG^{commit}` (peeled commit, not the tag object), checks it out detached, checks 40-hex, detects the license from `LICENSE.txt` (BSD-3-Clause by clause text, else fails).
+- Without `--refresh` an existing `config/click.toml` is only verified (fails on mismatch), so judges running `make clone` do not dirty the committed config. `--refresh` rewrites it.
+- `config/click.toml` written with `repo`, `repo_url`, `tag`, `base_commit`, `upstream_main_commit`, `upstream_checked_at`, `license`. Image digest and pytest pin are added in S0.5.
+- Added `make clone` (planned for S2.8; one-line wrapper).
+**Files changed:**
+- scripts/clone_repo.sh (created)
+- config/click.toml (created by `scripts/clone_repo.sh --refresh`)
+- Makefile (modified): `clone` target
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ bash scripts/clone_repo.sh --refresh
+wrote config/click.toml: 8.5.1 -> cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 (main 08b803cf32ceb2ae6a772c62d5da42757a897d44, BSD-3-Clause)
+EXIT=0
+$ head -3 work/click/LICENSE.txt
+Copyright 2014 Pallets
+Redistribution and use in source and binary forms, with or without
+$ git -C work/click rev-parse 8.5.1 ; git -C work/click cat-file -t 8.5.1
+57292a92a56908efe3fd1e5bfaaea4a658181aa8   type=tag   (tag object, not used)
+$ git -C work/click rev-parse HEAD
+cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+$ make clone        (verify-only rerun)
+verified config/click.toml: 8.5.1 -> cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+EXIT=0
+```
+**Acceptance check:** `test "$(git -C work/click rev-parse 8.5.1^{commit})" = "$(python -c 'import tomllib;print(tomllib.load(open("config/click.toml","rb"))["base_commit"])')" && echo OK` (with `.venv` activated, `python` = `.venv/bin/python`). PASSED
+```text
+OK
+len=40
+```
+**Deviations from plan / amendments:**
+- none. `make clone` added early (it is in the S2.8 target list).
+**PDF conflicts or new Harbor facts discovered:**
+- none. Matches the planning observation (§1.2) for 8.5.1.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- `upstream_main_commit` 08b803c is a snapshot from 2026-11-30T18:49:06Z; novelty checks (S1.2, S3.3) use this recorded hash.
+**Exact next step:** S0.5: Baseline image and suite. Write `src/specforge/adapters/click/Dockerfile.j2` and `scripts/baseline.sh`, build `specforge/click-base:cf19179e8e2f`, run the suite 3x with `--network none`, record click's pytest config in `docs/harbor-notes.md`.

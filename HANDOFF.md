@@ -12,10 +12,10 @@
 
 | Field | Value |
 |---|---|
-| Current phase | Phase 1: One hand-built golden task (Phase 0 exit gate met) |
-| Last completed step | S1.3 (golden package: nop 0.0 with p2p_failed 0, oracle 1.0 ×3) |
-| Exact next step | **S1.4: Record learnings and `make docker-clean`** (plan.md §3, Phase 1) |
-| Last green commit | `S1.3: golden task package, nop/oracle matrix green` |
+| Current phase | Phase 2: Deterministic backbone (Phase 1 exit gate met) |
+| Last completed step | S1.4 (harbor-notes learnings, `make docker-clean`) |
+| Exact next step | **S2.1: Data models and canonical JSON** (plan.md §3, Phase 2) |
+| Last green commit | `S1.4: harbor learnings and make docker-clean` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -35,7 +35,7 @@
 | S1.1 | done | Entry 9 |
 | S1.2 | done | Entry 10 |
 | S1.3 | done | Entry 11 |
-| S1.4 | todo | |
+| S1.4 | done | Entry 12 |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
@@ -707,3 +707,88 @@ reward = {'reward': 1.0} | mode = shared | exception = None | f2p 13 / 13 | p2p_
 - 4 `golden_task__*__env-main` images and 2 smoke images remain; they are the before-state for S1.4 `make docker-clean`.
 - `network_mode = "no-network"` probe still open (see harbor-notes "Golden task (S1.3)").
 **Exact next step:** S1.4: Record learnings. Implement `make docker-clean` from the H6 facts (remove containers with the `com.docker.compose.project` label of Harbor trials and the `<trial>__env-main` images), show `docker ps -a` / `docker images` before and after, and finish the harbor-notes learnings (optionally probe `network_mode = "no-network"` on a scratch copy).
+
+### Entry 12: S1.4 Record learnings. 2026-11-30 19:20 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- Checked labels with `docker image inspect`: trial images carry `com.docker.compose.project=<trial>__env` and `com.docker.compose.service=main`; `specforge/click-base` has no labels.
+- `scripts/docker_clean.sh` + `make docker-clean`: removes stopped containers whose project label matches `__[a-z0-9]{7}__env$`, and images labelled `service=main` named `<project>-main` (same pattern). Running containers and in-use images are skipped. Idempotent.
+- Probed `network_mode = "no-network"` on a scratch copy `work/netprobe/golden_task_nonet` (gitignored): works on this WSL2 kernel (reward 1.0, the agent-phase fetch was blocked). Not adopted in the golden task.
+- `docs/harbor-notes.md`: "Learnings (S1.4)" table (timings, per-trial images, labels, docker-clean rules, verifier files, exit code) and the no-network probe section.
+**Files changed:**
+- scripts/docker_clean.sh (created)
+- Makefile (modified): `docker-clean` calls the script; one-line comment to run it after each `--no-delete` batch
+- docs/harbor-notes.md (modified): S1.4 learnings, no-network probe, H6 row
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ docker image inspect --format '{{json .Config.Labels}}' golden_task__nik9qts__env-main specforge/click-base:cf19179e8e2f
+{"com.docker.compose.project":"golden_task__nik9qts__env","com.docker.compose.service":"main","com.docker.compose.version":"5.6.0"}
+null
+$ .venv/bin/harbor lint --ignore shared-verifier work/netprobe/golden_task_nonet ; echo LINT_EXIT=$?
+LINT_EXIT=0
+$ .venv/bin/harbor run -p work/netprobe/golden_task_nonet -a oracle -k 1 -o runs/netprobe/oracle --no-delete -y
+│ 1.0    │     1 │
+Total runtime: 44s
+RUN_EXIT=0
+trial.log: Building Docker image harbor-prebuilt:harbor-docker-egress-control-sidecar--9af3dc172792cee8 ...
+agent/oracle.txt: urllib.error.URLError: <urlopen error Remote end closed connection without response>
+                  NET=blocked
+reward = {'reward': 1.0} | mode = shared | exception = None
+{'f2p_failed': 0, 'f2p_passed': 13, 'f2p_total': 13, 'p2p_failed': 0, 'p2p_passed': 2434, 'p2p_total': 2434, 'reward': 1.0}
+== selectivity test with decoys (created, then removed)
+before: sf_dc_running Up | sf_dc_other Created (label myapp) | sf_dc_match Created (label decoy_task__abc1234__env)
+        images myapp__abc1234__env-main (label myapp), decoy_img__def5678__env-main (label decoy_img__def5678__env)
+$ make docker-clean
+removing containers: 47749b03dfd2
+removed image decoy_img__def5678__env-main:latest
+docker-clean: 1 container(s), 1 image(s) removed
+after:  sf_dc_running Up | sf_dc_other Created | myapp__abc1234__env-main     (decoys then removed by hand: 0 left)
+```
+**Acceptance check:** `make docker-clean` removes the Harbor leftovers (`docker ps -a` / `docker images` before and after). PASSED
+```text
+$ docker ps -a
+CONTAINER ID   IMAGE         STATUS                   NAMES
+345a165c10b0   hello-world   Exited (0) 5 weeks ago   nice_napier
+$ docker images | grep __env-main
+golden_task__dodv7xy__env-main:latest        26377fc7a5bd   242MB
+golden_task__epo5fqz__env-main:latest        fb73c9d115cb   242MB
+golden_task__nik9qts__env-main:latest        2db63cca01ea   242MB
+golden_task__wyajgqz__env-main:latest        47eb9cf4e37d   242MB
+golden_task_nonet__yzsie8x__env-main:latest  53adf006297f   242MB
+harbor_smoke__jvubsxh__env-main:latest       739d35f03c49   119MB
+harbor_smoke__yqal6er__env-main:latest       6eafa43a9207   119MB
+$ make docker-clean
+removed image golden_task__epo5fqz__env-main:latest
+removed image golden_task__nik9qts__env-main:latest
+removed image golden_task__dodv7xy__env-main:latest
+removed image golden_task__wyajgqz__env-main:latest
+removed image golden_task_nonet__yzsie8x__env-main:latest
+removed image harbor_smoke__jvubsxh__env-main:latest
+removed image harbor_smoke__yqal6er__env-main:latest
+docker-clean: 0 container(s), 7 image(s) removed
+EXIT=0
+$ docker ps -a
+CONTAINER ID   IMAGE         STATUS                   NAMES
+345a165c10b0   hello-world   Exited (0) 5 weeks ago   nice_napier
+$ docker images | grep __env-main
+grep_exit=1
+$ docker images --format '{{.Repository}}:{{.Tag}}'
+harbor-prebuilt:harbor-docker-egress-control-sidecar--9af3dc172792cee8
+specforge/click-base:cf19179e8e2f
+alpine/curl:latest
+hello-world:latest
+$ make docker-clean   (again)
+docker-clean: 0 container(s), 0 image(s) removed
+EXIT=0
+```
+**Deviations from plan / amendments:**
+- No Harbor containers were left over (as noted in the S0.3 amendment), so the container path was shown with decoy containers instead.
+- The `golden_task_nonet` image from the probe was part of the before-state, alongside the 6 leftovers listed in Entry 11.
+**PDF conflicts or new Harbor facts discovered:**
+- `network_mode = "no-network"` works in 0.25.0 on this WSL2 kernel: the kernel probe passes, the egress sidecar blocks the agent's fetch, and the oracle still gets 1.0. If the probe fails on a judge's kernel, Harbor raises `ValueError` (`docker.py:1448-1455`). Recorded in docs/harbor-notes.md. Whether to adopt it is decided in S2.4/S2.6.
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- Adopting `network_mode = "no-network"` in task.toml is still open (S2.4/S2.6); the `--network none` sandbox run stays the P0 no-network evidence.
+**Exact next step:** S2.1: Data models and canonical JSON. Write `src/specforge/models.py` (§2.3), `src/specforge/jsonio.py` (sorted keys, LF, trailing newline), `tests/test_models.py`, and a `specforge schema` subcommand that writes `docs/schemas/*.json`.

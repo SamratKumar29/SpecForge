@@ -33,6 +33,6 @@ clean:
 	rm -rf build dist src/*.egg-info .pytest_cache
 	find . -name __pycache__ -type d -prune -not -path "./$(VENV)/*" -exec rm -rf {} +
 
-# Stub: S1.4 implements this using Harbor's container labels (H6).
+# Run after each batch of `harbor run --no-delete` jobs (leaves `<trial>__env-main` images).
 docker-clean:
-	@echo "docker-clean: not implemented yet (S1.4)"
+	@bash scripts/docker_clean.sh

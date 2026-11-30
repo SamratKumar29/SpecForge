@@ -43,7 +43,7 @@ Web docs track newer releases; trust this file over them.
 | H5 | Host log copies | `<trial_dir>/verifier/` (mounted from `/logs/verifier`: `reward.txt`, `test-stdout.txt`, our own files), `<trial_dir>/agent/` (oracle writes `oracle.txt`), `<trial_dir>/trial.log` | `H/models/trial/paths.py:12-49`, `:249-264`; `H/agents/oracle.py:21` |
 | H6 | Container naming | Docker Compose project = sanitized `<trial_name>__env` (lowercased; chars outside `[a-z0-9_-]` → `-`); service `main` | `H/trial/trial.py:1468`; `H/environments/docker/docker.py:94-107`, `:718`; `H/environments/docker/docker-compose-build.yaml` |
 | H6 | Labels | standard compose label `com.docker.compose.project=<project>` (Harbor filters on it) | `H/environments/docker/docker_unix.py:209-215` |
-| H6 | `--no-delete` effect (runtime, S0.3) | stop runs `docker compose down` (**containers removed, images kept**); `--delete` runs `down --rmi local --volumes --remove-orphans`. Leftover after `--no-delete`: image `<project>-main:latest`, e.g. `harbor_smoke__jvubsxh__env-main:latest`; `docker ps -a` showed no Harbor containers | `H/environments/docker/docker.py:1187-1220`; S0.3 `docker images` / `docker ps -a` |
+| H6 | `--no-delete` effect (runtime, S0.3) | stop runs `docker compose down` (**containers removed, images kept**); `--delete` runs `down --rmi local --volumes --remove-orphans`. Leftover after `--no-delete`: image `<project>-main:latest`, e.g. `harbor_smoke__jvubsxh__env-main:latest`; `docker ps -a` showed no Harbor containers. Cleaned by `make docker-clean` (S1.4) | `H/environments/docker/docker.py:1187-1220`; S0.3 `docker images` / `docker ps -a` |
 | H6 | Network none | `network_mode: none` compose overlay exists for `no-network` | `H/environments/docker/docker-compose-no-network.yaml` |
 | H7 | `--ae` | **exists**: `--ae, --agent-env KEY=VALUE` (repeatable). Oracle comment says the trial scopes agent `extra_env` around the run, with `[solution] env` taking priority. Not yet verified at runtime | `harbor run --help`; `H/agents/oracle.py:35-42`, `:126-136` |
 | H8 | Task linters | `harbor lint TASK_DIR...` (static; `--json`, `--ignore`, `--select`, `--extend-select`), exit 1 on findings. `harbor check <path>` is an LLM rubric check (default agent `claude-code`, model `claude-sonnet-4-6`), so it costs money and needs keys. No `harbor tasks check` | `harbor lint --help`, `harbor check --help`, `harbor tasks --help` (no subcommands) |
@@ -118,4 +118,21 @@ Updated 2026-11-30 (S-0.6). Sources are transcribed in `docs/innodata_hackathon_
 - `harbor lint --ignore shared-verifier fixtures/golden_task` exits 0 (`[environment] workdir = "/app"`, metadata under `[metadata]`).
 - Each PDF run takes about 27–33 s end to end (Harbor rebuilds `<trial>__env-main` per trial from `environment/Dockerfile`, but Docker's layer cache makes it quick once `specforge/click-base` has been built from the same Dockerfile). Build still needs network (git fetch, pip).
 - Verifier files on the host: `<trial>/verifier/{reward.txt, grading_details.json, outcomes.json, pytest.log, test-stdout.txt}`.
-- `network_mode = "no-network"` is **not** set yet: in 0.25.0 it goes through an egress-control sidecar (`docker.py:206-217`, `:1447-1472`, `docker-compose-egress-control.yaml`) that depends on kernel support. To be probed before relying on it (S1.4/S2.6); the gauntlet's `--network none` sandbox run covers the no-network evidence meanwhile.
+- `network_mode = "no-network"` is **not** set in the golden task; see the S1.4 probe below.
+
+### Learnings (S1.4)
+| Topic | Fact | Evidence |
+|---|---|---|
+| Timings (WSL2, Docker 29.9.1) | golden nop/oracle trials 27–33 s each (`Total runtime` 28/28/27/33 s); smoke 12–24 s; the no-network probe 44 s (first build of the egress sidecar). The full suite inside a trial takes about 10 s | S1.3 / S1.4 run output |
+| Trial image per run | every trial builds its own `<trial>__env-main:latest` (about 242 MB for click, cache-backed by `specforge/click-base`); `--no-delete` leaves it behind | `docker images` after S1.3 |
+| Image labels | trial images carry `com.docker.compose.project=<trial>__env`, `com.docker.compose.service=main`, `com.docker.compose.version` (5.6.0 here). `specforge/click-base` has no labels | `docker image inspect --format '{{json .Config.Labels}}'` |
+| `make docker-clean` | `scripts/docker_clean.sh`: removes **stopped** containers whose project label matches `__[a-z0-9]{7}__env$`, then images labelled `service=main` whose repo is `<project>-main` with the same pattern. Running containers, in-use images and non-trial images (`specforge/click-base`, `harbor-prebuilt:*`, `alpine/curl`) are kept. Idempotent | S1.4 acceptance + decoy test in HANDOFF Entry 12 |
+| Verifier files on the host | `<trial>/verifier/{reward.txt, grading_details.json, outcomes.json, pytest.log, test-stdout.txt}`; `<trial>/agent/oracle.txt` has `solve.sh` output (empty dir for nop) | S1.3 trial dirs |
+| `harbor run` exit code | 0 regardless of reward; always parse `<trial>/result.json` | S0.3, S1.3 |
+
+### `network_mode = "no-network"` probe (S1.4, WSL2)
+Scratch copy `work/netprobe/golden_task_nonet` (gitignored) = golden task + `[environment] network_mode = "no-network"` + one `urlopen("https://pypi.org")` line at the end of `solve.sh`.
+- Harbor first runs a kernel probe container (`alpine:3.23.4@sha256:5b10f4…`, `docker.py:124`, `:981-1011`; false → egress control disabled and any non-public policy raises `ValueError`, `docker.py:1448-1455`). On this WSL2 kernel the probe passed: Harbor built `harbor-prebuilt:harbor-docker-egress-control-sidecar--9af3dc172792cee8` and ran the trial.
+- Result: `harbor lint --ignore shared-verifier` exit 0; `harbor run ... -a oracle` reward 1.0, `p2p_failed` 0, exception None; in `agent/oracle.txt` the fetch failed with `URLError: Remote end closed connection without response` → `NET=blocked`. The image build (git fetch, pip) still had network.
+- The sidecar image is a shared cache and is **not** removed by `make docker-clean`.
+- Not yet adopted: whether task.toml sets `no-network` is decided in S2.4/S2.6, because judges' kernels may fail the probe (then Harbor raises instead of running). The `--network none` sandbox run stays the P0 no-network evidence.

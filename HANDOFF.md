@@ -11,9 +11,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 0: Environment and verified facts |
-| Last completed step | S-0.5 (plan amendments) |
-| Exact next step | **S0.1: Project skeleton** (plan.md §3, Phase 0) |
-| Last green commit | `S-0.5: amendments` (planning only; no code yet) |
+| Last completed step | S0.1 (project skeleton) |
+| Exact next step | **S0.2: Install and interrogate Harbor 0.25.0** (plan.md §3, Phase 0) |
+| Last green commit | `S0.1: project skeleton` |
 | Base commit (verified in Docker) | not yet verified (planning observation: 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) |
 | Harbor version (verified) | not yet installed (target `harbor==0.25.0`) |
 | Manual fixes to date | 0 |
@@ -23,7 +23,8 @@
 ### Step status
 | Step | Status | Entry |
 |---|---|---|
-| S0.1–S0.5 | todo | |
+| S0.1 | done | Entry 2 |
+| S0.2–S0.5 | todo | |
 | S1.1–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -127,3 +128,50 @@ fatal: not a git repository (or any of the parent directories): .git
 - The date `06/12/2026` is read as DD/MM (Dec 6); unconfirmed.
 - The PDF and its `:Zone.Identifier` file are left untracked (not committed).
 **Exact next step:** S0.1: Project skeleton. Create `pyproject.toml`, `Makefile`, `src/specforge/cli.py` and the rest per plan.md Phase 0, then run `make setup && .venv/bin/specforge --version && make test`.
+
+### Entry 2: S0.1 Project skeleton. 2026-11-30 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- Created the Python package skeleton (src layout, setuptools, console script `specforge`), an argparse CLI with `--version`, a smoke unit test, and Makefile targets `setup test lint check-env clean docker-clean` (`lint`, `check-env`, `docker-clean` are stubs, extended in S0.2/S1.4).
+- `.gitignore` covers `work/ runs/ .venv/ .env` plus `__pycache__`, `*.egg-info`, `.pytest_cache`, `*:Zone.Identifier`. The existing local `.env` is now ignored and was not committed or printed (only key names inspected).
+- Fixed a setuptools `project.license` deprecation warning by using the SPDX string `license = "MIT"` and `setuptools>=77`.
+**Files changed:**
+- pyproject.toml (created): package metadata, `dev` extra with `pytest==8.3.4`, console script
+- Makefile (created): setup/test/lint/check-env/clean/docker-clean
+- src/specforge/__init__.py (created): `__version__ = "0.1.0"`
+- src/specforge/cli.py (created): argparse entry point with `--version`
+- tests/test_smoke.py (created): `--version` output and no-arg help
+- .gitignore, .env.example (key names only), LICENSE (MIT, A11), README.md (stub) (created)
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ which python3.12 docker git make; python3.12 --version
+/usr/bin/python3.12 /usr/bin/docker /usr/bin/git /usr/bin/make
+Python 3.12.3
+$ make lint check-env
+.venv/bin/python -m compileall -q src tests
+Python 3.12.3
+git version 2.43.0
+Docker version 29.9.1, build dfc520d
+```
+**Acceptance check:** `make setup && .venv/bin/specforge --version && make test` (run after `rm -rf .venv`). PASSED
+```text
+python3.12 -m venv .venv
+.venv/bin/pip install --quiet --upgrade pip
+.venv/bin/pip install --quiet -e ".[dev]"
+specforge 0.1.0
+.venv/bin/python -m pytest -q
+..                                                                       [100%]
+2 passed in 0.01s
+EXIT=0
+```
+**Deviations from plan / amendments:**
+- none. `make lint` is a `compileall` stub because no linter is pinned yet.
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- `docs/` (PDF and `innodata_hackathon_reference.md`) is still untracked; not committed in this step. Decide whether to commit `docs/innodata_hackathon_reference.md` so fresh clones have it.
+- `docs/submission_template/` and `docs/google_doc_notes.md` are still missing (needed by S0.2; otherwise logged as "source missing").
+**Exact next step:** S0.2: Install and interrogate Harbor 0.25.0. Add `harbor==0.25.0` to deps, extend `make check-env`, then read `harbor --help` and `site-packages/harbor/**` for H1–H8 into `docs/harbor-notes.md`.

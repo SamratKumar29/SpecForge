@@ -1,0 +1,91 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 9fdc700..107c8dd 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -1,3 +1,11 @@
++## Version 8.6.0
++
++Unreleased
++
++- `Path` accepts `extensions`, a collection of allowed file name extensions.
++  A value with another extension fails with a usage error. Directories and
++  `-` are not checked.
++
+ ## Version 8.5.1
+ 
+ Released 2026-11-09
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..ab538ed 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -1078,6 +1078,13 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+     :param path_type: Convert the incoming path value to this type. If
+         ``None``, keep Python's default, which is ``str``. Useful to
+         convert to :class:`pathlib.Path`.
++    :param extensions: Only accept file names ending with one of these
++        extensions, compared case-insensitively. A leading dot is
++        optional. Directories and ``-`` are not checked. ``None``
++        disables the check.
++
++    .. versionchanged:: 8.6
++        Added the ``extensions`` parameter.
+ 
+     .. versionchanged:: 8.5.1
+         Reveal the actual type of the value as converted from raw input.
+@@ -1102,6 +1109,7 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+     executable: bool
+     resolve_path: bool
+     allow_dash: bool
++    extensions: tuple[str, ...] | None
+     name: str
+ 
+     def __init__(
+@@ -1115,6 +1123,7 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+         allow_dash: bool = False,
+         path_type: type[_PathT_co] | None = None,
+         executable: bool = False,
++        extensions: cabc.Iterable[str] | None = None,
+     ) -> None:
+         self.exists = exists
+         self.file_okay = file_okay
+@@ -1125,6 +1134,11 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+         self.resolve_path = resolve_path
+         self.allow_dash = allow_dash
+         self.type: type[_PathT_co] | None = path_type
++        self.extensions = (
++            None
++            if extensions is None
++            else tuple(f".{ext.lower().lstrip('.')}" for ext in extensions)
++        )
+ 
+         if self.file_okay and not self.dir_okay:
+             self.name = _("file")
+@@ -1174,8 +1188,27 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+                 rv = os.path.realpath(rv)
+ 
+             try:
+-                st = os.stat(rv)
++                st: os.stat_result | None = os.stat(rv)
+             except OSError:
++                st = None
++
++            if self.extensions is not None and not (
++                st is not None and stat.S_ISDIR(st.st_mode)
++            ):
++                name = os.path.basename(os.fsdecode(rv)).lower()
++                if not name.endswith(self.extensions):
++                    message = _("{name} {filename!r} must end with one of: {exts}.")
++                    self.fail(
++                        message.format(
++                            name=self.name.title(),
++                            filename=format_filename(value),
++                            exts=", ".join(self.extensions),
++                        ),
++                        param,
++                        ctx,
++                    )
++
++            if st is None:
+                 if not self.exists:
+                     return self.coerce_path_result(rv)
+                 self.fail(

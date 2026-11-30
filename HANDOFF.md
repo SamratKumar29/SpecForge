@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 1: One hand-built golden task (Phase 0 exit gate met) |
-| Last completed step | S1.1 (harness) |
-| Exact next step | **S1.2: Golden feature by hand** (plan.md §3, Phase 1) |
-| Last green commit | `S1.1: verifier harness and reward script` |
+| Last completed step | S1.2 (golden feature by hand) |
+| Exact next step | **S1.3: Assemble the golden package** (plan.md §3, Phase 1) |
+| Last green commit | `S1.2: hand-built golden feature (Path extensions)` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -33,7 +33,8 @@
 | S0.4 | done | Entry 7 |
 | S0.5 | done | Entry 8 |
 | S1.1 | done | Entry 9 |
-| S1.2–S1.4 | todo | |
+| S1.2 | done | Entry 10 |
+| S1.3–S1.4 | todo | |
 | S2.1–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
@@ -574,3 +575,62 @@ test_scripts_render_to_valid_bash PASSED
 - `test.sh` restores only `tests/`. An agent could still add `/app/conftest.py` or change `pyproject.toml` pytest options. Not in plan scope; consider restoring `pyproject.toml` and removing untracked root `conftest.py` in S2.4/S2.5.
 - Non-`.py` harness files are not yet package data (fine for the editable install).
 **Exact next step:** S1.2: Golden feature by hand. Novelty grep for `extensions` in `src/click/types.py` at the base and `origin/main`, then write `fixtures/golden_task/{instruction.md, tests/test_sf_path_extensions.py}` and a patch from a `work/golden` worktree; check all feature tests fail on base and pass with the patch (`docker run --network none`).
+
+### Entry 10: S1.2 Golden feature by hand. 2026-11-30 19:25 (GitHub Copilot, Claude Opus 5.5)
+**Status:** done
+**What was done:**
+- Feature (default from plan): `click.Path(..., extensions=...)`. R1 new kwarg, default `None`; R2 `BadParameter` / exit 2 with `{Name} {filename!r} must end with one of: {exts}.`; R3 case-insensitive; R4 leading dot optional, normalised tuple `Path.extensions`; R5 multi-part (`.tar.gz`) via "ends with"; R6 checked whether or not the path exists (reported before "does not exist"); R7 existing directories and `-` exempt. `to_info_dict()` unchanged (out of scope; `tests/test_info_dict.py` pins it).
+- Patch made by hand in the worktree `work/golden` (`git -C work/click worktree add --detach ../golden <sha>`): `src/click/types.py` (+34/-1) and a `CHANGES.md` entry. Written with `git -C work/golden diff <sha> -- src/click docs CHANGES.md`.
+- `instruction.md` (requirements, interface, examples, exact strings, out of scope; labelled hand-built, C1) and 11 test functions / 13 node ids, each with `# covers: R<n>`.
+**Files changed:**
+- fixtures/golden_task/instruction.md (created)
+- fixtures/golden_task/solution/solution.patch (created)
+- fixtures/golden_task/tests/test_sf_path_extensions.py (created)
+- HANDOFF.md (modified): state board, step table, this entry
+**Commands run and real results:**
+```text
+$ docker run ... (first patched run)
+3 failed, 10 passed
+E       DeprecationWarning: 'isolated_filesystem' is deprecated and will be removed in Click 9.0. ...
+  -> click 8.5.1 deprecates CliRunner.isolated_filesystem (filterwarnings=error); tests now use tmp_path + monkeypatch.chdir
+$ git -C work/click ls-tree -r --name-only origin/main -- tests | grep -c sf_
+0
+$ git -C work/click grep -n -e "must end with one of" HEAD origin/main -- src docs ; echo exit=$?
+exit=1
+$ git -C work/golden diff --stat <sha>
+ CHANGES.md         |  8 ++++++++
+ src/click/types.py | 35 ++++++++++++++++++++++++++++++++++-
+```
+**Acceptance check:** novelty grep at base and `origin/main`; all feature tests fail on base and pass with the patch (`docker run --network none`). PASSED
+```text
+$ git -C work/click rev-parse HEAD origin/main
+cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+08b803cf32ceb2ae6a772c62d5da42757a897d44
+$ git -C work/click grep -n -e extensions -- src/click/types.py
+src/click/types.py:23:    import typing_extensions as te
+src/click/types.py:35:# default from typing_extensions, which is never imported at runtime. On
+$ git -C work/click grep -n -e extensions origin/main -- src/click/types.py
+origin/main:src/click/types.py:23:    import typing_extensions as te
+origin/main:src/click/types.py:35:# default from typing_extensions, which is never imported at runtime. On
+$ git -C work/click grep -n -i -e "extensions=" -e "allowed_extensions" -e "suffixes=" HEAD origin/main -- src docs examples CHANGES.md ; echo exit=$?
+exit=1
+(only typing_extensions hits: no such feature at base or upstream main)
+
+== base (specforge/click-base:cf19179e8e2f, --network none, feature file only)
+FAILED tests/test_sf_path_extensions.py::test_default_disables_check
+... (all 13 listed FAILED)
+13 failed in 0.22s
+== patched (git apply --verbose solution.patch: CHANGES.md, src/click/types.py applied cleanly)
+13 passed in 0.07s
+-- full suite with patch
+2447 passed, 24 skipped, 31000 deselected, 1 xfailed in 9.92s      (= 2434 baseline + 13 feature)
+```
+**Deviations from plan / amendments:**
+- 13 node ids (11 functions, two parametrized) vs the plan's "8–12 tests"; counted as functions it is within range.
+**PDF conflicts or new Harbor facts discovered:**
+- click fact: `CliRunner.isolated_filesystem` emits a `DeprecationWarning` in 8.5.1, which is an error under `filterwarnings = error`. Generated tests must use `tmp_path`/`monkeypatch.chdir` (worth a test-lint rule or prompt note in S2.5/S3.5).
+**Manual fixes to generated outputs:**
+- none (hand-built fixture by design, C1)
+**Open issues:**
+- `work/golden` worktree stays for S1.3/S2.4 (gitignored).
+**Exact next step:** S1.3: Assemble the golden package. Render `task.toml` (A7 metadata, shared verifier, timeouts), `environment/Dockerfile`, `solution/solve.sh`, `tests/test.sh` and copy the harness; build `pass_to_pass.json` from 3 baseline runs (passed only) and `fail_to_pass.json`; then the PDF nop and oracle×3 commands.

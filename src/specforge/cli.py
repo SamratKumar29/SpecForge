@@ -1,4 +1,5 @@
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +16,29 @@ def cmd_schema(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_analyze(args: argparse.Namespace) -> int:
+    from specforge.adapters.click.adapter import ClickAdapter
+    from specforge.analysis import opportunity_map
+    from specforge.jsonio import write_json
+
+    repo = Path(args.repo)
+    adapter = ClickAdapter(repo=repo, config=Path(args.config))
+    _, base_commit = adapter.base_ref()
+    try:
+        head = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"error: cannot read HEAD of {repo}: {exc}", file=sys.stderr)
+        return 1
+    if head != base_commit:
+        print(f"error: {repo} is at {head}, expected base_commit {base_commit}", file=sys.stderr)
+        return 1
+    print(write_json(args.out, opportunity_map.build(adapter, repo)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="specforge",
@@ -26,6 +50,14 @@ def build_parser() -> argparse.ArgumentParser:
     schema = sub.add_parser("schema", help="write JSON Schemas of the pipeline models")
     schema.add_argument("--out", default="docs/schemas", help="output directory (default: docs/schemas)")
     schema.set_defaults(func=cmd_schema)
+
+    analyze = sub.add_parser("analyze", help="write the opportunity map of the target repo")
+    analyze.add_argument("--repo", default="work/click", help="repo clone (default: work/click)")
+    analyze.add_argument("--config", default="config/click.toml", help="adapter config")
+    analyze.add_argument(
+        "--out", default="work/analysis/opportunity_map.json", help="output JSON file"
+    )
+    analyze.set_defaults(func=cmd_analyze)
     return parser
 
 

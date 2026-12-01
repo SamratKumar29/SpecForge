@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 2: Deterministic backbone (Phase 1 exit gate met) |
-| Last completed step | S2.1 (data models, canonical JSON, `specforge schema`) |
-| Exact next step | **S2.2a: verify and commit the adapter and API surface code (written, NOT yet run), then S2.2b** (plan.md §3, Phase 2; see Entry 14) |
-| Last green commit | `S2.1: data models and canonical JSON` |
+| Last completed step | S2.2b (opportunity map, `specforge analyze`) |
+| Exact next step | **S2.3: Docker sandbox** (`sandbox/docker.py`; plan.md §3, Phase 2; see Entry 16) |
+| Last green commit | `S2.2b: opportunity map and analyze` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -38,7 +38,7 @@
 | S1.4 | done | Entry 12 |
 | S2.1 | done | Entry 13 |
 | S2.2a | done | Entry 15 |
-| S2.2b | todo | |
+| S2.2b | done | Entry 16 |
 | S2.3–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
@@ -921,3 +921,42 @@ $ .venv/bin/python -W error  (ClickAdapter().public_api(Path('work/click')))
 - Subsystem counts look reasonable (core 40, types 29, termui 15, shell_completion 10, testing 6, formatting 5, utils 5).
 - `ClickAdapter()` reads `config/click.toml` and `work/click/LICENSE.txt` at construction; `analyze` must check the checkout first.
 **Exact next step:** S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py`, run it, and commit `S2.2b: opportunity map and analyze`.
+
+### Entry 16: S2.2b Opportunity map and analyze command. 2026-12-01 (KORTEX)
+**Status:** done
+**What was done:**
+- Wrote `analysis/opportunity_map.py` (AST/text only, no LLM code, no import of click): API surface, test inventory with per-module test counts, docs headings, last 3 `CHANGES.md` sections, subsystem counts.
+- Added `specforge analyze` to `cli.py` (argparse, same style as `schema`). It fails unless `git -C work/click rev-parse HEAD` equals `base_commit` in `config/click.toml`. It writes `work/analysis/opportunity_map.json` via `specforge.jsonio.write_json` (relative paths, sorted keys, no timestamps).
+- Wrote `tests/test_analysis.py` (5 tests): key symbols present, output identical across runs, no absolute paths, 3 changelog sections, failure on wrong HEAD.
+**Files changed:**
+- src/specforge/analysis/opportunity_map.py (created)
+- src/specforge/cli.py (modified): `analyze` subcommand
+- tests/test_analysis.py (created)
+- HANDOFF.md (modified): state board and this entry
+**Commands run and real results:**
+```text
+$ make test
+33 passed in 1.70s
+$ specforge analyze
+work/analysis/opportunity_map.json
+rc=0
+-rw-r--r-- 1 umz3kor umz3kor 104453 Dec  1 04:13 work/analysis/opportunity_map.json
+7f4c95d8c649a1f2264692441c2665971af692b24b42c855898cecfedf10ec14  work/analysis/opportunity_map.json
+7f4c95d8c649a1f2264692441c2665971af692b24b42c855898cecfedf10ec14  work/analysis/opportunity_map.json   (second run, identical)
+keys: ['api_surface', 'base_commit', 'changelog', 'docs', 'repo', 'subsystems', 'tag', 'tests']
+api_surface: 110 | changelog: ['8.5.1', '8.5.0', '8.4.2'] | docs: 38 | abs path leak: False
+tests: modules 43, total_tests 573
+subsystems (symbols/tests): core 40/345, formatting 5/23, shell_completion 10/38, termui 15/65, testing 6/42, types 29/21, utils 5/39 (sums: 110 symbols, 573 tests)
+```
+**Acceptance check:** `make test` passes and `specforge analyze` writes `work/analysis/opportunity_map.json`. PASSED
+**Deviations from plan / amendments:**
+- none
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues / risks for the next session:**
+- `work/analysis/` is gitignored (under `work/`), so the map is regenerated, not committed.
+- `types` has 29 symbols but only 21 tests, and `shell_completion` and `formatting` have no doc files; these are likely feature-opportunity gaps for S3.x.
+- The shell tool starts in `/home/umz3kor`; prefix commands with `cd /home/umz3kor/tmp/SpecForge`.
+**Exact next step:** S2.3: Docker sandbox. Write `sandbox/docker.py` with `build_base()`, `run_tests(patch, test_files, f2p, p2p, network="none") -> Outcomes` reusing the same `test.sh`, and the cached `baseline_p2p()` (3 runs, intersection of passed, in `work/baseline/<sha>/p2p.json`), using the docker CLI via subprocess. See plan.md §3 Phase 2.

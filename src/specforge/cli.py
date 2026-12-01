@@ -39,6 +39,17 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sandbox_run(args: argparse.Namespace) -> int:
+    from specforge.sandbox.docker import run_task
+
+    outcomes = run_task(Path(args.task), with_solution=args.with_solution, network=args.network)
+    print(
+        f"reward={outcomes.reward} f2p={outcomes.f2p_passed}/{outcomes.f2p_total} "
+        f"p2p_failed={outcomes.p2p_failed}/{outcomes.p2p_total}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="specforge",
@@ -58,6 +69,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", default="work/analysis/opportunity_map.json", help="output JSON file"
     )
     analyze.set_defaults(func=cmd_analyze)
+
+    sandbox = sub.add_parser("sandbox", help="run Docker sandbox commands")
+    sandbox_sub = sandbox.add_subparsers(dest="sandbox_command")
+    sandbox_run = sandbox_sub.add_parser("run", help="run a task package in Docker")
+    sandbox_run.add_argument("task", help="task directory")
+    sandbox_run.add_argument("--with-solution", action="store_true", help="apply solution/solution.patch first")
+    sandbox_run.add_argument("--network", default="none", help="docker network mode (default: none)")
+    sandbox_run.set_defaults(func=cmd_sandbox_run)
     return parser
 
 

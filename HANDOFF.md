@@ -37,7 +37,7 @@
 | S1.3 | done | Entry 11 |
 | S1.4 | done | Entry 12 |
 | S2.1 | done | Entry 13 |
-| S2.2a | partial (code written, untested, uncommitted) | Entry 14 |
+| S2.2a | done | Entry 15 |
 | S2.2b | todo | |
 | S2.3–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
@@ -891,3 +891,33 @@ No command has been run on the new S2.2a code: no `make test`, no import check, 
 - `ClickAdapter.__init__` reads `config/click.toml` and `work/click/LICENSE.txt` at construction. The analyze command must not construct it if the checkout is missing (fail with a clear message).
 - No `public_api` test yet.
 **Exact next step:** S2.2a: (1) `.venv/bin/python -c "import specforge.adapters.click.adapter, specforge.analysis.api_surface"` and `make test`; fix any errors. (2) Quick check: `ClickAdapter().public_api(Path('work/click'))` contains `click.Option`, `click.Path`, `click.testing.CliRunner`. (3) Commit `S2.2a: adapter and API surface` after the secret check. Then S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py` (the three names present; two runs give identical sha256 of output), run `specforge analyze`, and commit `S2.2b: opportunity map and analyze`.
+
+### Entry 15: S2.2a Adapter and API surface, acceptance run. 2026-12-01 (KORTEX)
+**Status:** done
+**What was done:**
+- Ran the S2.2a acceptance checks on the code written in Entry 14. No code changes were needed.
+- The S2.2a code was already committed by the human as `db19141 S2.2` (branch `kortex`, also on `master`; the tree was clean at session start). So the expected `b817bb8` HEAD and the "uncommitted" state in Entry 14 were out of date. This entry only updates HANDOFF.
+**Files changed:**
+- HANDOFF.md (modified): state board and this entry
+**Commands run and real results:**
+```text
+$ .venv/bin/python -c "import specforge.adapters.click.adapter, specforge.analysis.api_surface"
+IMPORT_OK
+$ make test
+28 passed in 0.43s
+$ .venv/bin/python -W error  (ClickAdapter().public_api(Path('work/click')))
+110 ['click.Option', 'click.Path', 'click.testing.CliRunner']
+[('core', 40), ('formatting', 5), ('shell_completion', 10), ('termui', 15), ('testing', 6), ('types', 29), ('utils', 5)]
+```
+**Acceptance check:** import check, `make test`, and presence of `click.Option`, `click.Path`, `click.testing.CliRunner` in `public_api`. PASSED
+**Deviations from plan / amendments:**
+- Entry 14 expected uncommitted files; they were already in `db19141`. No amendment to plan.md.
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues / risks for the next session:**
+- No `SyntaxWarning` was seen with `-W error` over the click source.
+- Subsystem counts look reasonable (core 40, types 29, termui 15, shell_completion 10, testing 6, formatting 5, utils 5).
+- `ClickAdapter()` reads `config/click.toml` and `work/click/LICENSE.txt` at construction; `analyze` must check the checkout first.
+**Exact next step:** S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py`, run it, and commit `S2.2b: opportunity map and analyze`.

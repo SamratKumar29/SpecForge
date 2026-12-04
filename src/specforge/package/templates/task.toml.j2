@@ -1,0 +1,24 @@
+schema_version = "1.4"
+
+[metadata]
+repo = {{ spec.repo | tojson }}
+repo_url = {{ repo_url | tojson }}
+base_tag = {{ spec.base_tag | tojson }}
+base_commit = {{ spec.base_commit | tojson }}
+license = {{ license | tojson }}
+category = {{ spec.category.value | tojson }}
+subsystem = {{ spec.subsystem | tojson }}
+{% for key, value in extra.items() %}
+{{ key }} = {{ value | tojson }}
+{% endfor %}
+
+[verifier]
+environment_mode = "shared"
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 900.0
+workdir = {{ workdir | tojson }}

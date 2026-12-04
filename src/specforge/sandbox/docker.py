@@ -1,199 +1,126 @@
-"""Docker CLI sandbox for building and validating click task packages."""
+"""Docker sandbox: runs the same test.sh/solve.sh/compute_reward.py that Harbor runs.
 
-from __future__ import annotations
+Reward logic is not reimplemented here: run_tests() renders the harness templates,
+mounts them at /tests and /solution like Harbor does, and reads the files test.sh writes.
+"""
 
 import json
 import shutil
 import subprocess
 import tempfile
-import tomllib
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from specforge.adapters.click.adapter import ClickAdapter
 from specforge.harness import HARNESS_DIR, RUNTIME_FILES, render
+from specforge.jsonio import read_json, write_json
 
-ROOT = Path(__file__).resolve().parents[3]
-CONFIG = ROOT / "config" / "click.toml"
 BASELINE_RUNS = 3
 
 
-@dataclass(frozen=True)
-class Outcomes:
-    """Raw pytest outcomes from one sandbox run, plus computed reward."""
+class SandboxError(RuntimeError):
+    pass
 
-    outcomes: dict[str, str]
+
+@dataclass
+class RunResult:
     reward: float
-    f2p_passed: int
-    f2p_total: int
-    p2p_failed: int
-    p2p_total: int
+    outcomes: dict[str, str]
+    details: dict
+    log: str
 
 
-def _run(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, text=True, **kwargs)
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
-def _config() -> dict:
-    return tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+def image_name(adapter) -> str:
+    return f"specforge/click-base:{adapter.base_ref()[1][:12]}"
 
 
-def _base_commit() -> str:
-    return _config()["base_commit"]
-
-
-def _image_name(base_commit: str | None = None) -> str:
-    sha = base_commit or _base_commit()
-    return f"specforge/click-base:{sha[:12]}"
-
-
-def build_base() -> str:
-    """Build the click base image unless it already exists; return its tag."""
-    adapter = ClickAdapter(repo=ROOT / "work" / "click", config=CONFIG)
-    _, sha = adapter.base_ref()
-    image = _image_name(sha)
-    exists = _run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if exists.returncode == 0:
-        return image
-
-    out = ROOT / "work" / "baseline" / sha
-    out.mkdir(parents=True, exist_ok=True)
-    dockerfile = out / "Dockerfile"
-    dockerfile.write_text(adapter.render_dockerfile(), encoding="utf-8")
-    _run(["docker", "build", "-q", "-t", image, "-f", str(dockerfile), str(out)], check=True)
+def build_base(adapter, work: Path = Path("work")) -> str:
+    """Build specforge/click-base:<sha12> from the rendered Dockerfile; returns the image name."""
+    image = image_name(adapter)
+    ctx = work / "baseline" / adapter.base_ref()[1]
+    ctx.mkdir(parents=True, exist_ok=True)
+    (ctx / "Dockerfile").write_text(adapter.render_dockerfile(), encoding="utf-8")
+    proc = _run(["docker", "build", "-q", "-t", image, "-f", str(ctx / "Dockerfile"), str(ctx)])
+    if proc.returncode != 0:
+        raise SandboxError(f"docker build failed:\n{proc.stderr[-2000:]}")
     return image
 
 
-def _write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def _copy_harness(dest: Path) -> None:
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in RUNTIME_FILES:
-        shutil.copyfile(HARNESS_DIR / name, dest / name)
-
-
-def _stable_passed(path: Path) -> set[str]:
-    outcomes = json.loads(path.read_text(encoding="utf-8"))
-    return {nodeid for nodeid, outcome in outcomes.items() if outcome == "passed"}
-
-
-def _reward_details(out_dir: Path) -> tuple[dict[str, str], dict]:
-    outcomes = json.loads((out_dir / "outcomes.json").read_text(encoding="utf-8"))
-    details = json.loads((out_dir / "grading_details.json").read_text(encoding="utf-8"))
-    return outcomes, details
-
-
-def _as_outcomes(outcomes: dict[str, str], details: dict) -> Outcomes:
-    return Outcomes(
-        outcomes=outcomes,
-        reward=details["reward"],
-        f2p_passed=details["f2p_passed"],
-        f2p_total=details["f2p_total"],
-        p2p_failed=details["p2p_failed"],
-        p2p_total=details["p2p_total"],
-    )
-
-
-def baseline_p2p() -> list[str]:
-    """Return cached stable upstream P2P tests, creating the cache when needed."""
-    sha = _base_commit()
-    out = ROOT / "work" / "baseline" / sha
+def baseline_p2p(adapter, work: Path = Path("work"), runs: int = BASELINE_RUNS) -> list[str]:
+    """Tests that passed in every one of `runs` full-suite runs; cached in work/baseline/<sha>/p2p.json."""
+    sha = adapter.base_ref()[1]
+    out = (work / "baseline" / sha).resolve()
     cache = out / "p2p.json"
     if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))
-
-    image = build_base()
-    out.mkdir(parents=True, exist_ok=True)
-    for i in range(1, BASELINE_RUNS + 1):
-        outcome_file = out / f"outcomes{i}.json"
-        log_file = out / f"run{i}.log"
-        outcome_file.unlink(missing_ok=True)
-        with log_file.open("w", encoding="utf-8") as log:
-            _run(
-                [
-                    "docker", "run", "--rm", "--network", "none",
-                    "-v", f"{HARNESS_DIR}:/harness:ro",
-                    "-v", f"{out}:/out",
-                    "-e", "PYTHONPATH=/harness",
-                    "-e", f"SF_OUTCOMES=/out/outcomes{i}.json",
-                    image,
-                    "python", "-m", "pytest", "-p", "no:cacheprovider", "-p", "outcome_plugin", "-q", "-rfE",
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                check=True,
-            )
-    stable = sorted(set.intersection(*(_stable_passed(out / f"outcomes{i}.json") for i in range(1, BASELINE_RUNS + 1))))
-    _write_json(cache, stable)
-    return stable
+        return read_json(cache)
+    image = build_base(adapter, work)
+    passed_sets = []
+    for i in range(1, runs + 1):
+        outcomes_file = out / f"outcomes{i}.json"
+        outcomes_file.unlink(missing_ok=True)
+        proc = _run([
+            "docker", "run", "--rm", "--network", "none",
+            "-v", f"{HARNESS_DIR}:/harness:ro", "-v", f"{out}:/out",
+            "-e", "PYTHONPATH=/harness", "-e", f"SF_OUTCOMES=/out/outcomes{i}.json",
+            image, "python", "-m", "pytest", "-p", "no:cacheprovider", "-p", "outcome_plugin", "-q", "-rfE",
+        ])
+        (out / f"run{i}.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
+        if proc.returncode != 0:
+            raise SandboxError(f"baseline run {i} failed, see {out / f'run{i}.log'}")
+        outcomes = read_json(outcomes_file)
+        passed_sets.append({k for k, v in outcomes.items() if v == "passed"})
+    p2p = sorted(set.intersection(*passed_sets))
+    write_json(cache, p2p)
+    return p2p
 
 
 def run_tests(
+    adapter,
     patch: str | None,
-    test_files: Mapping[str, str],
-    f2p: Iterable[str],
-    p2p: Iterable[str],
+    test_files: dict[str, str],
+    f2p: list[str],
+    p2p: list[str],
     network: str = "none",
-) -> Outcomes:
-    """Run the Harbor verifier script in the base image and return computed outcomes."""
-    image = build_base()
-    cfg = _config()
-    sha = cfg["base_commit"]
-    workdir = cfg["image"]["workdir"]
-    feature_tests = sorted(test_files)
-    # The container runs as root and writes root-owned files into the mounted logs/,
-    # so host-side cleanup can fail; the outcomes are already read at that point.
-    with tempfile.TemporaryDirectory(prefix="specforge-sandbox-", ignore_cleanup_errors=True) as td:
-        tmp = Path(td)
-        tests_dir = tmp / "tests"
-        harness_dir = tests_dir / "harness"
-        logs_dir = tmp / "logs"
-        solution_dir = tmp / "solution"
-        tests_dir.mkdir()
-        logs_dir.mkdir()
-        solution_dir.mkdir()
+) -> RunResult:
+    """Apply `patch` (if any) with solve.sh, then grade with test.sh in a fresh container."""
+    sha, workdir = adapter.base_ref()[1], adapter.workdir()
+    image = image_name(adapter)
+    with tempfile.TemporaryDirectory(prefix="specforge-run-") as tmp:
+        root = Path(tmp)
+        tests, solution, logs = root / "tests", root / "solution", root / "logs"
+        for d in (tests / "harness", solution, logs):
+            d.mkdir(parents=True)
+        (tests / "test.sh").write_text(
+            render("test.sh.j2", workdir=workdir, base_commit=sha, feature_tests=sorted(test_files)),
+            encoding="utf-8",
+        )
+        for name in RUNTIME_FILES:
+            shutil.copyfile(HARNESS_DIR / name, tests / "harness" / name)
         for name, content in test_files.items():
-            (tests_dir / name).write_text(content, encoding="utf-8")
-        _write_json(tests_dir / "fail_to_pass.json", sorted(f2p))
-        _write_json(tests_dir / "pass_to_pass.json", sorted(p2p))
-        _copy_harness(harness_dir)
-        test_sh = tests_dir / "test.sh"
-        test_sh.write_text(render("test.sh.j2", workdir=workdir, base_commit=sha, feature_tests=feature_tests), encoding="utf-8")
-        test_sh.chmod(0o755)
+            (tests / name).write_text(content, encoding="utf-8")
+        write_json(tests / "fail_to_pass.json", sorted(f2p))
+        write_json(tests / "pass_to_pass.json", sorted(p2p))
+        steps = []
         if patch is not None:
-            (solution_dir / "solution.patch").write_text(patch, encoding="utf-8")
-
-        cmd = [
+            (solution / "solution.patch").write_text(patch, encoding="utf-8")
+            (solution / "solve.sh").write_text(render("solve.sh.j2", workdir=workdir), encoding="utf-8")
+            steps.append("bash /solution/solve.sh")
+        steps.append("bash /tests/test.sh")
+        proc = _run([
             "docker", "run", "--rm", "--network", network,
-            "-v", f"{tests_dir}:/tests:ro",
-            "-v", f"{logs_dir}:/logs",
-        ]
-        if patch is not None:
-            cmd += ["-v", f"{solution_dir}:/solution:ro"]
-        cmd += [image, "bash", "-lc"]
-        if patch is None:
-            cmd.append("/tests/test.sh")
-        else:
-            cmd.append(f"git apply --verbose /solution/solution.patch && /tests/test.sh")
-        _run(cmd, check=True)
-        outcomes, details = _reward_details(logs_dir / "verifier")
-        return _as_outcomes(outcomes, details)
-
-
-def run_task(task: Path, with_solution: bool = False, network: str = "none") -> Outcomes:
-    """Run a task directory using its tests and optional reference patch."""
-    task = Path(task)
-    test_files = {
-        path.name: path.read_text(encoding="utf-8")
-        for path in sorted((task / "tests").glob("test_*.py"))
-    }
-    f2p = json.loads((task / "tests" / "fail_to_pass.json").read_text(encoding="utf-8"))
-    p2p = json.loads((task / "tests" / "pass_to_pass.json").read_text(encoding="utf-8"))
-    patch = None
-    if with_solution:
-        patch = (task / "solution" / "solution.patch").read_text(encoding="utf-8")
-    return run_tests(patch, test_files, f2p, p2p, network=network)
+            "-v", f"{tests}:/tests:ro", "-v", f"{solution}:/solution:ro", "-v", f"{logs}:/logs/verifier",
+            image, "bash", "-c", "; ".join(steps),
+        ])
+        reward_file = logs / "reward.txt"
+        if not reward_file.exists():
+            raise SandboxError(f"no reward written (docker exit {proc.returncode}):\n{(proc.stdout + proc.stderr)[-2000:]}")
+        outcomes_file = logs / "outcomes.json"
+        return RunResult(
+            reward=float(reward_file.read_text(encoding="utf-8")),
+            outcomes=json.loads(outcomes_file.read_text(encoding="utf-8")),
+            details=json.loads((logs / "grading_details.json").read_text(encoding="utf-8")),
+            log=proc.stdout + proc.stderr,
+        )

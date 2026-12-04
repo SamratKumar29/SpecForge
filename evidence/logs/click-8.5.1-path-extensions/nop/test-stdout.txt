@@ -1,0 +1,5 @@
+pytest exit code: 1
+FAILED tests/test_sf_path_extensions.py::test_existing_directory_is_not_checked
+FAILED tests/test_sf_path_extensions.py::test_dash_is_not_checked - TypeError...
+=== 13 failed, 2434 passed, 24 skipped, 31000 deselected, 1 xfailed in 4.32s ===
+reward=0.0 f2p=0/13 p2p_failed=0/2434

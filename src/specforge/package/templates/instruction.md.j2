@@ -1,0 +1,53 @@
+# {{ spec.title }}
+
+## Summary
+
+{{ spec.summary }}
+
+## Requirements
+
+{% for r in spec.requirements %}
+- **{{ r.id }}.** {{ r.text }}
+{% endfor %}
+
+## Interface
+
+{% for i in spec.interface %}
+**`{{ i.qualified_name }}`** ({{ i.kind }})
+
+{% if i.signature %}
+```python
+{{ i.signature }}
+```
+
+{% endif %}
+{{ i.semantics }}
+
+{% endfor %}
+## Examples
+
+{% for e in spec.examples %}
+### {{ e.title }}
+
+```python
+{{ e.code }}
+```
+
+Expected{% if e.exact %} (verbatim){% endif %}: {{ e.expected }}
+
+{% endfor %}
+{% if spec.exact_strings %}
+## Exact strings
+
+Tests may assert these strings verbatim:
+
+{% for s in spec.exact_strings %}
+- `{{ s }}`
+{% endfor %}
+
+{% endif %}
+## Out of scope
+
+{% for o in spec.out_of_scope %}
+- {{ o }}
+{% endfor %}

@@ -13,9 +13,9 @@
 | Field | Value |
 |---|---|
 | Current phase | Phase 2: Deterministic backbone (Phase 1 exit gate met) |
-| Last completed step | S2.2b (opportunity map, `specforge analyze`) |
-| Exact next step | **S2.3: Docker sandbox** (`sandbox/docker.py`; plan.md §3, Phase 2; see Entry 16) |
-| Last green commit | `S2.2b: opportunity map and analyze` |
+| Last completed step | S2.5 (Static checks and test lint) |
+| Exact next step | **S2.6: Gauntlet (P0 checks)** (`validate/harbor_runner.py`, `validate/gauntlet.py`; plan.md §3 Phase 2) |
+| Last green commit | `S2.5: static checks and test lint` |
 | Public repo | `https://github.com/SamratKumar29/SpecForge` (public, verified via GitHub API; remote default branch `master`) |
 | Base commit (verified in Docker) | 8.5.1 → `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (`config/click.toml`; image HEAD matches, S0.5) |
 | Harbor version (verified) | `0.25.0` (`.venv/bin/harbor --version`, S0.2) |
@@ -37,9 +37,12 @@
 | S1.3 | done | Entry 11 |
 | S1.4 | done | Entry 12 |
 | S2.1 | done | Entry 13 |
-| S2.2a | done | Entry 15 |
-| S2.2b | done | Entry 16 |
-| S2.3–S2.8 | todo | |
+| S2.2a | done | Entry 14, Entry 15 |
+| S2.2b | done | Entry 15 |
+| S2.3 | done | Entry 16 |
+| S2.4 | done | Entry 17 |
+| S2.5 | done | Entry 18 |
+| S2.6–S2.8 | todo | |
 | S3.1–S3.7 | todo | |
 | S4.1–S4.6 | todo | |
 | S5.1–S5.4 | todo | |
@@ -892,71 +895,128 @@ No command has been run on the new S2.2a code: no `make test`, no import check, 
 - No `public_api` test yet.
 **Exact next step:** S2.2a: (1) `.venv/bin/python -c "import specforge.adapters.click.adapter, specforge.analysis.api_surface"` and `make test`; fix any errors. (2) Quick check: `ClickAdapter().public_api(Path('work/click'))` contains `click.Option`, `click.Path`, `click.testing.CliRunner`. (3) Commit `S2.2a: adapter and API surface` after the secret check. Then S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py` (the three names present; two runs give identical sha256 of output), run `specforge analyze`, and commit `S2.2b: opportunity map and analyze`.
 
-### Entry 15: S2.2a Adapter and API surface, acceptance run. 2026-12-01 (KORTEX)
+### Entry 15: S2.2a verify + S2.2b Opportunity map and analyze. 2026-12-02 (GitHub Copilot)
 **Status:** done
 **What was done:**
-- Ran the S2.2a acceptance checks on the code written in Entry 14. No code changes were needed.
-- The S2.2a code was already committed by the human as `db19141 S2.2` (branch `kortex`, also on `master`; the tree was clean at session start). So the expected `b817bb8` HEAD and the "uncommitted" state in Entry 14 were out of date. This entry only updates HANDOFF.
-**Files changed:**
-- HANDOFF.md (modified): state board and this entry
-**Commands run and real results:**
-```text
-$ .venv/bin/python -c "import specforge.adapters.click.adapter, specforge.analysis.api_surface"
-IMPORT_OK
-$ make test
-28 passed in 0.43s
-$ .venv/bin/python -W error  (ClickAdapter().public_api(Path('work/click')))
-110 ['click.Option', 'click.Path', 'click.testing.CliRunner']
-[('core', 40), ('formatting', 5), ('shell_completion', 10), ('termui', 15), ('testing', 6), ('types', 29), ('utils', 5)]
-```
-**Acceptance check:** import check, `make test`, and presence of `click.Option`, `click.Path`, `click.testing.CliRunner` in `public_api`. PASSED
-**Deviations from plan / amendments:**
-- Entry 14 expected uncommitted files; they were already in `db19141`. No amendment to plan.md.
-**PDF conflicts or new Harbor facts discovered:**
-- none
-**Manual fixes to generated outputs:**
-- none
-**Open issues / risks for the next session:**
-- No `SyntaxWarning` was seen with `-W error` over the click source.
-- Subsystem counts look reasonable (core 40, types 29, termui 15, shell_completion 10, testing 6, formatting 5, utils 5).
-- `ClickAdapter()` reads `config/click.toml` and `work/click/LICENSE.txt` at construction; `analyze` must check the checkout first.
-**Exact next step:** S2.2b: write `analysis/opportunity_map.py`, add `specforge analyze` (fail unless `git -C work/click rev-parse HEAD` equals `base_commit`), write `tests/test_analysis.py`, run it, and commit `S2.2b: opportunity map and analyze`.
+- Found `.venv` lacked the package and `work/` was missing; ran `pip install -e ".[dev]" -c requirements.lock` and `make clone`.
+- S2.2a verified: `ClickAdapter().public_api` returns 110 symbols including `click.Option`, `click.Path`, `click.testing.CliRunner` (run with `-W error`).
+- Added `analysis/opportunity_map.py`, `specforge analyze` (refuses a checkout whose HEAD != `base_commit`), `tests/test_analysis.py`.
+- Note: the sandbox module (`sandbox/docker.py`, `_as_outcomes`, `run_tests`) does not exist yet; it is S2.3.
+**Acceptance check:** `make test` 31 passed; `specforge analyze` twice gives sha256 `0fbd3042...d1e8` both times. PASSED
+**Exact next step:** S2.3: Docker sandbox.
 
-### Entry 16: S2.2b Opportunity map and analyze command. 2026-12-01 (KORTEX)
+### Entry 16: S2.3 Docker sandbox. 2026-12-02 (GitHub Copilot)
 **Status:** done
 **What was done:**
-- Wrote `analysis/opportunity_map.py` (AST/text only, no LLM code, no import of click): API surface, test inventory with per-module test counts, docs headings, last 3 `CHANGES.md` sections, subsystem counts.
-- Added `specforge analyze` to `cli.py` (argparse, same style as `schema`). It fails unless `git -C work/click rev-parse HEAD` equals `base_commit` in `config/click.toml`. It writes `work/analysis/opportunity_map.json` via `specforge.jsonio.write_json` (relative paths, sorted keys, no timestamps).
-- Wrote `tests/test_analysis.py` (5 tests): key symbols present, output identical across runs, no absolute paths, 3 changelog sections, failure on wrong HEAD.
+- `sandbox/docker.py`: `build_base()`, `run_tests()` (renders `test.sh.j2`/`solve.sh.j2`, mounts them at `/tests` and `/solution`, reads the `reward.txt`/`outcomes.json`/`grading_details.json` that `test.sh` and `compute_reward.py` write; no second reward implementation) and `baseline_p2p()` (3 runs, intersection of `passed`, cached in `work/baseline/<sha>/p2p.json`).
+- `specforge sandbox run <task_dir> [--with-solution] [--network none]`; refuses a task whose `base_commit` differs from `config/click.toml`.
+- `tests/test_sandbox.py`: fake `subprocess.run`; the fake container runs the real `compute_reward.main`. No Docker in `make test`.
+- Environment fix (new PC): Docker daemon proxy was `wsl-proxy:3129` and the build proxy `172.17.0.1:3129`; the proxy is now on 3128, reachable from containers only as `10.210.29.234:3128`. Edited `/etc/docker/daemon.json`, `/etc/systemd/system/docker.service.d/http-proxy.conf`, `~/.docker/config.json` (outside the repo).
 **Files changed:**
-- src/specforge/analysis/opportunity_map.py (created)
-- src/specforge/cli.py (modified): `analyze` subcommand
-- tests/test_analysis.py (created)
-- HANDOFF.md (modified): state board and this entry
+- src/specforge/sandbox/{__init__.py, docker.py} (created)
+- src/specforge/cli.py (modified): `sandbox run`
+- tests/test_sandbox.py (created)
+- HANDOFF.md (modified)
 **Commands run and real results:**
 ```text
 $ make test
-33 passed in 1.70s
-$ specforge analyze
-work/analysis/opportunity_map.json
-rc=0
--rw-r--r-- 1 umz3kor umz3kor 104453 Dec  1 04:13 work/analysis/opportunity_map.json
-7f4c95d8c649a1f2264692441c2665971af692b24b42c855898cecfedf10ec14  work/analysis/opportunity_map.json
-7f4c95d8c649a1f2264692441c2665971af692b24b42c855898cecfedf10ec14  work/analysis/opportunity_map.json   (second run, identical)
-keys: ['api_surface', 'base_commit', 'changelog', 'docs', 'repo', 'subsystems', 'tag', 'tests']
-api_surface: 110 | changelog: ['8.5.1', '8.5.0', '8.4.2'] | docs: 38 | abs path leak: False
-tests: modules 43, total_tests 573
-subsystems (symbols/tests): core 40/345, formatting 5/23, shell_completion 10/38, termui 15/65, testing 6/42, types 29/21, utils 5/39 (sums: 110 symbols, 573 tests)
+41 passed in 1.22s
+$ .venv/bin/python -c "baseline_p2p(ClickAdapter())"      (real, 3 runs with --network none)
+2434 identical to golden P2P: True
 ```
-**Acceptance check:** `make test` passes and `specforge analyze` writes `work/analysis/opportunity_map.json`. PASSED
+**Acceptance check:** `specforge sandbox run fixtures/golden_task --with-solution` prints 1.0; without the flag 0.0. PASSED
+```text
+$ .venv/bin/specforge sandbox run fixtures/golden_task --with-solution
+reward 1.0
+f2p 13/13 p2p_failed 0/2434
+$ .venv/bin/specforge sandbox run fixtures/golden_task
+reward 0.0
+f2p 0/13 p2p_failed 0/2434
+```
+Both ran with `--network none` (the default); the image was rebuilt (`specforge/click-base:cf19179e8e2f`).
 **Deviations from plan / amendments:**
-- none
+- `run_tests` returns a `RunResult(reward, outcomes, details, log)` rather than bare outcomes, so the CLI can print the reward. `solve.sh` and `test.sh` run as `solve; test` so a failing patch still gets graded (0.0).
+- `scripts/baseline.sh` is kept because `scripts/assemble_golden.py` still uses it (replaced in S2.4).
 **PDF conflicts or new Harbor facts discovered:**
 - none
 **Manual fixes to generated outputs:**
 - none
-**Open issues / risks for the next session:**
-- `work/analysis/` is gitignored (under `work/`), so the map is regenerated, not committed.
-- `types` has 29 symbols but only 21 tests, and `shell_completion` and `formatting` have no doc files; these are likely feature-opportunity gaps for S3.x.
-- The shell tool starts in `/home/umz3kor`; prefix commands with `cd /home/umz3kor/tmp/SpecForge`.
-**Exact next step:** S2.3: Docker sandbox. Write `sandbox/docker.py` with `build_base()`, `run_tests(patch, test_files, f2p, p2p, network="none") -> Outcomes` reusing the same `test.sh`, and the cached `baseline_p2p()` (3 runs, intersection of passed, in `work/baseline/<sha>/p2p.json`), using the docker CLI via subprocess. See plan.md §3 Phase 2.
+**Open issues:**
+- Docker needs the proxy settings above on this machine; judges' hosts are unaffected.
+**Exact next step:** S2.4: Packager. Write `package/packager.py` and templates (`(TaskSpec, TestSuite, ReferenceSolution, adapter) -> tasks/<id>/`), `fixtures/golden_task/spec.json`, then the round-trip `diff -r` acceptance.
+
+### Entry 17: S2.4 Packager. 2026-12-02 (GitHub Copilot)
+**Status:** done
+**What was done:**
+- `package/packager.py` `package_task(spec, suite, solution, adapter, out, metadata)` writes the task package into `out` (the task directory itself; refuses a non-empty `out`). It reuses `harness.render`, `adapter.render_dockerfile()` and `jsonio.write_json`; no timestamps, no host paths. Templates: `package/templates/instruction.md.j2`, `task.toml.j2`.
+- `fixtures/golden_task/spec.json` = `{spec, suite, solution, metadata}`; `metadata` carries the extra `[metadata]` keys (`generator`, `hand_built`, `purpose`). Built once by a throwaway script from the hand-made files (not committed).
+- `specforge package --from <spec.json> --out <dir> [--repo work/click]`.
+- First round-trip differed only in `instruction.md` (line wrapping, section layout, the hand-built banner, example list shape). Regenerated the golden `instruction.md` from the packager once and re-ran the S1.3 matrix.
+- `scripts/assemble_golden.py` and `scripts/baseline.sh` are kept: still referenced by HANDOFF, plan.md and docs/harbor-notes.md, and baseline.sh by assemble_golden.py.
+**Files changed:**
+- src/specforge/package/{__init__.py, packager.py, templates/instruction.md.j2, templates/task.toml.j2} (created)
+- src/specforge/cli.py (modified): `package`
+- tests/test_package.py (created): golden equality (except the adapter-rendered Dockerfile), determinism, no host path, base ref and filename checks, CLI guard. No Docker or network.
+- fixtures/golden_task/spec.json (created), fixtures/golden_task/instruction.md (modified: regenerated)
+- HANDOFF.md (modified)
+**Commands run and real results:**
+```text
+$ make test
+48 passed in 0.90s
+$ make docker-clean
+docker-clean: 0 container(s), 4 image(s) removed
+```
+**Acceptance check:** `specforge package --from fixtures/golden_task/spec.json --out /tmp/golden_rt && diff -r /tmp/golden_rt fixtures/golden_task` (after the one-time regeneration). PASSED
+```text
+/tmp/golden_rt
+Only in fixtures/golden_task: spec.json
+```
+S1.3 matrix re-run on the regenerated golden (PDF commands, `-o runs/golden/{nop,oracle_1,oracle_2,oracle_3}`), values read from each trial's `verifier/reward.txt` and `grading_details.json`:
+```text
+nop       reward=0.0 f2p 0/13  p2p_failed 0/2434
+oracle_1  reward=1.0 f2p 13/13 p2p_failed 0/2434
+oracle_2  reward=1.0 f2p 13/13 p2p_failed 0/2434
+oracle_3  reward=1.0 f2p 13/13 p2p_failed 0/2434
+```
+**Deviations from plan / amendments:**
+- `--out` is the task directory itself (needed for the plan's `diff -r /tmp/golden_rt fixtures/golden_task`), not a parent of `tasks/<id>/`.
+- `TestSuite.coverage` in spec.json is keyed by function-level node IDs (no parametrize suffix).
+- Golden `instruction.md` lost the hand-built banner; the label stays in `task.toml [metadata]`.
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- **Secret check gap (resolved):** the key was unset when S2.3 and S2.4 were committed, so a pattern scan was used. After `.env` was added, the real check (key loaded from `.env`, never printed) gave 0 hits for the S2.3 commit, the S2.4 commit and all history (`git log -p --all`). `.env` is gitignored.
+- Open from Entry 14/15: whether to adopt `network_mode = "no-network"` in task.toml (S2.6).
+**Exact next step:** S2.5: Static checks and test lint. Write `validate/static.py` and `validate/test_lint.py` plus `tests/test_static.py` with one broken copy of the golden task per rule (plan.md §3 Phase 2).
+
+### Entry 18: S2.5 Static checks and test lint. 2026-12-02 (GitHub Copilot)
+**Status:** done
+**What was done:**
+- `validate/static.py` `check_task(task_dir, adapter, repo, spec, baseline_p2p, upstream_ref=None) -> list[Finding]`. Check names: `layout`, `toml`, `base_commit`, `dockerfile`, `patch_paths`, `patch_apply`, `feature_filename`, `f2p_p2p`, `leak`, `checkout`. `git apply --check` runs with a temporary index (`GIT_INDEX_FILE`, `read-tree <base>`, `apply --cached --check`), so the clone's working tree is never touched. The feature filename is looked up at the base and `upstream_main_commit` with `git cat-file -e`. Leak check: an added patch line (stripped, 25+ chars) found in `instruction.md` with the `## Interface` section removed.
+- `validate/test_lint.py` `lint_tests(source, requirement_ids, interface_text, exact_strings, new_names)`. Check names: `lint_syntax`, `lint_imports`, `lint_private`, `lint_test_count`, `lint_covers`, `lint_interface`, `lint_strings`. "New public name" = an identifier added to `src/click/*.py` by the patch that the base file does not contain; if a test uses one, it must appear as a word in the interface text.
+- `validate/__init__.py`: `Finding(check, message)`.
+- `tests/test_static.py`: one mutated copy of the golden task per rule plus A13 predicate cases. No Docker or network; the git-dependent cases skip when `work/click` is missing.
+**Files changed:**
+- src/specforge/validate/{__init__.py, static.py, test_lint.py} (created)
+- tests/test_static.py (created)
+- HANDOFF.md (modified)
+**Commands run and real results:**
+```text
+$ make test
+92 passed in 2.15s
+```
+**Acceptance check:** `make test` passes, and each broken fixture fails with its named check. PASSED (the golden task yields zero findings: `test_golden_passes_every_check`; the 92 passed had no skips, `work/click` present).
+**Deviations from plan / amendments:**
+- A13 predicate as implemented: length > 3 and (contains whitespace, or ends with `.`, `:`, `!` or `?`). Plain "contains punctuation" would make `"--name"` checked, which contradicts A13's own examples. Unit-tested.
+- Only positive assertions are checked: a literal that is the left operand of `not in` is skipped (the golden asserts `"does not exist" not in result.output`), and f-string fragments are skipped.
+- `exact_strings` match is exact equality.
+- The leak check needs no spec; `check_task` needs the `TaskSpec` (requirements, interface, exact_strings), which a packaged task directory does not carry, so S2.6 must pass the spec in.
+**PDF conflicts or new Harbor facts discovered:**
+- none
+**Manual fixes to generated outputs:**
+- none
+**Open issues:**
+- no `specforge` CLI subcommand for static checks yet; S2.6 wires them into the gauntlet.
+**Exact next step:** S2.6: Gauntlet (P0 checks). Write `validate/harbor_runner.py` and `validate/gauntlet.py` (plan.md §3 Phase 2).

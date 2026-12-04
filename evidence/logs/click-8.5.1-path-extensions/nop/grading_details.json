@@ -1,0 +1,25 @@
+{
+  "f2p_failed": 13,
+  "f2p_failing": {
+    "tests/test_sf_path_extensions.py::test_allowed_extension_is_accepted": "failed",
+    "tests/test_sf_path_extensions.py::test_comparison_is_case_insensitive[CONFIG.JSON]": "failed",
+    "tests/test_sf_path_extensions.py::test_comparison_is_case_insensitive[config.Json]": "failed",
+    "tests/test_sf_path_extensions.py::test_convert_raises_bad_parameter": "failed",
+    "tests/test_sf_path_extensions.py::test_dash_is_not_checked": "failed",
+    "tests/test_sf_path_extensions.py::test_default_disables_check": "failed",
+    "tests/test_sf_path_extensions.py::test_disallowed_extension_is_usage_error": "failed",
+    "tests/test_sf_path_extensions.py::test_existing_directory_is_not_checked": "failed",
+    "tests/test_sf_path_extensions.py::test_extensions_are_normalised": "failed",
+    "tests/test_sf_path_extensions.py::test_message_uses_file_name_for_files_only": "failed",
+    "tests/test_sf_path_extensions.py::test_missing_path_is_checked[False]": "failed",
+    "tests/test_sf_path_extensions.py::test_missing_path_is_checked[True]": "failed",
+    "tests/test_sf_path_extensions.py::test_multi_part_extension": "failed"
+  },
+  "f2p_passed": 0,
+  "f2p_total": 13,
+  "p2p_failed": 0,
+  "p2p_failing": {},
+  "p2p_passed": 2434,
+  "p2p_total": 2434,
+  "reward": 0.0
+}
